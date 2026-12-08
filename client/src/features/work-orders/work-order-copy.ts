@@ -35,8 +35,8 @@ const labels = {
   task: ["المهمة", "Task", "کام"],
   kind: ["نوع الأمر", "Order type", "آرڈر کی قسم"],
   issuedAt: ["تاريخ الإصدار", "Issue date", "اجرا کی تاریخ"],
-  original: ["أصلي", "Original", "اصل"],
-  supplement: ["تكميلي", "Supplementary", "ضمنی"],
+  original: ["أمر تشغيل", "Work order", "ورک آرڈر"],
+  supplement: ["أمر تشغيل تكميلي", "Supplementary work order", "ضمنی ورک آرڈر"],
   all: ["الكل", "All", "سب"],
   search: [
     "بحث برقم الأمر أو المشروع أو اسم المهمة",

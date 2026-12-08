@@ -45,7 +45,7 @@ function requestLabel(task: WorkOrderTask, number: string) {
 
 export function workOrderMarkup(order: WorkOrderDocument) {
   const isSupplement = order.kind === "supplement";
-  const title = isSupplement ? "أمر تشغيل تكميلي" : "أمر تشغيل أصلي";
+  const title = isSupplement ? "أمر تشغيل تكميلي" : "أمر تشغيل";
   const rows = order.tasks
     .filter(
       task =>
@@ -80,15 +80,16 @@ export function workOrderMarkup(order: WorkOrderDocument) {
     <div class="brand"><strong>PSCM | إدارة المشاريع</strong><span>${
       dateOfIssue ? "تاريخ الإصدار " + code(dateOfIssue) : "معاينة قبل الإصدار"
     }</span></div>
-    <h1>${title}</h1><p class="english">${isSupplement ? "Supplementary Work Order" : "Original Work Order"}</p>
+    <h1>${title}</h1><p class="english">${isSupplement ? "Supplementary Work Order" : "Work Order"}</p>
     <h2>المهمة الرئيسية · ${escape(order.rootTaskName)}</h2>
-    <table><tbody><tr><th>رقم أمر التشغيل</th><td>${code(order.number)}</td>
+    <table><colgroup><col style="width:20%"><col style="width:30%"><col style="width:20%"><col style="width:30%"></colgroup>
+    <tbody><tr><th>${isSupplement ? "رقم أمر التشغيل التكميلي" : "رقم أمر التشغيل"}</th><td>${code(order.number)}</td>
     <th>المشروع</th><td>${escape(order.projectName)}<br>${code(order.projectNumber)}</td></tr>
     <tr><th>الفترة المخططة</th><td>${period(order.startDate, order.endDate)}</td>
     <th>حالة الأمر</th><td>${order.number ? "صادر" : "معاينة قبل الإصدار"}</td></tr>
-    <tr><th>مُعدّ الأمر</th><td>${escape(order.issuedBy || "—")}</td><th>الأمر الأصلي</th>
-    <td>${code(order.originalNumber)}</td></tr></tbody></table>
-    <h2>نطاق ${title}</h2><table class="summary"><colgroup><col style="width:46%">
+    <tr><th>مُعدّ الأمر</th><td colspan="${isSupplement ? 1 : 3}">${escape(order.issuedBy || "—")}</td>
+    ${isSupplement ? `<th>الأمر الأصلي</th><td>${code(order.originalNumber)}</td>` : ""}</tr></tbody></table>
+    <h2>${isSupplement ? "نطاق أمر التشغيل التكميلي" : "نطاق أمر التشغيل"}</h2><table class="summary"><colgroup><col style="width:46%">
     <col style="width:30%"><col style="width:24%"></colgroup>
     <thead><tr><th>المهمة</th><th>الفترة المخططة</th><th>رقم طلب مواد</th></tr></thead>
     <tbody>${rows}</tbody></table>

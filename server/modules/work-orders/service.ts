@@ -30,7 +30,6 @@ import { recordChange } from "../../core/audit";
 import { database, type Transaction } from "../../core/database";
 import { DomainError } from "../../core/errors";
 import { payloadHash } from "../../core/idempotency";
-import { allocateDocumentNumber } from "../../core/numbering";
 import {
   canAccess,
   constructionScope,
@@ -257,10 +256,36 @@ async function prepare(
     .innerJoin(orders, eq(claims.orderId, orders.id))
     .where(eq(orders.projectId, project.id));
   const covered = new Map(coverage.map(c => [c.taskId, c]));
+  function familyOf(task: TaskRow) {
+    let current: TaskRow | undefined = task;
+    const visited = new Set<number>();
+    while (current) {
+      const claim = covered.get(current.id);
+      if (claim) return claim.original ?? claim.number;
+      if (visited.has(current.id)) throw new DomainError("INVALID_REFERENCE");
+      visited.add(current.id);
+      current =
+        current.parentId === null ? undefined : byId.get(current.parentId);
+    }
+    return null;
+  }
+  // A separately issued child branch owns its additions, even when opened from its parent.
+  const originalNumber = familyOf(selected);
   const within = branch(selected, all);
-  const fresh = within.filter(t => !covered.has(t.id));
+  const fresh = within.filter(
+    t => !covered.has(t.id) && familyOf(t) === originalNumber
+  );
+  const previous = within.flatMap(t => {
+    const claim = covered.get(t.id);
+    if (
+      !claim ||
+      (originalNumber && (claim.original ?? claim.number) !== originalNumber)
+    )
+      return [];
+    return [claim];
+  });
   if (!fresh.length) {
-    const existingId = Math.max(...within.map(t => covered.get(t.id)!.orderId));
+    const existingId = Math.max(...previous.map(c => c.orderId));
     const [order] = await tx
       .select({ snapshot: orders.snapshot })
       .from(orders)
@@ -272,19 +297,7 @@ async function prepare(
       fresh,
     };
   }
-  let ancestor: typeof selected | undefined = selected;
-  let owner = covered.get(selected.id);
-  const visited = new Set<number>();
-  while (!owner && ancestor?.parentId != null) {
-    if (visited.has(ancestor.id)) throw new DomainError("INVALID_REFERENCE");
-    visited.add(ancestor.id);
-    ancestor = byId.get(ancestor.parentId);
-    if (ancestor) owner = covered.get(ancestor.id);
-  }
-  const originalNumber = owner ? (owner.original ?? owner.number) : null;
-  const priorNumbers = new Set(
-    within.flatMap(t => (covered.has(t.id) ? [covered.get(t.id)!.number] : []))
-  );
+  const priorNumbers = new Set(previous.map(c => c.number));
   const prior =
     originalNumber || priorNumbers.size
       ? await tx
@@ -372,6 +385,36 @@ export async function preview(target: Target, a: AccessContext) {
   });
 }
 
+// Issuance already holds the project row lock. The next number is calculated
+// only on issue, so previews and retries do not consume a sequence number.
+async function nextWorkOrderNumber(tx: Transaction, doc: WorkOrderDocument) {
+  const siblings = await tx
+    .select({ number: orders.number })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.projectId, doc.projectId),
+        eq(orders.kind, doc.kind),
+        doc.originalNumber
+          ? eq(orders.originalNumber, doc.originalNumber)
+          : undefined
+      )
+    );
+  const prefix = (doc.originalNumber ?? `WO-${doc.projectNumber}`) + "-";
+  // Older orders have annual numbers. They still count as past issuances
+  // within this project or, for supplements, within the same basic order.
+  let last = siblings.length;
+  for (const { number } of siblings) {
+    if (!number.startsWith(prefix)) continue;
+    const suffix = number.slice(prefix.length);
+    if (/^\d+$/.test(suffix)) last = Math.max(last, Number(suffix));
+  }
+  const next = last + 1;
+  if (!Number.isSafeInteger(next)) throw new DomainError("INVALID_REFERENCE");
+  const width = doc.kind === "supplement" ? 2 : 3;
+  return prefix + String(next).padStart(width, "0");
+}
+
 export async function issue(
   input: Target & { fingerprint: string; selectedAttachmentIds?: number[] },
   a: AccessContext
@@ -411,7 +454,7 @@ export async function issue(
     if ([...selected].some(id => !allowed.has(id)))
       throw new DomainError("INVALID_REFERENCE");
     const now = new Date();
-    const number = await allocateDocumentNumber(tx, "WO", now);
+    const number = await nextWorkOrderNumber(tx, document);
     const issued = {
       ...document,
       number,

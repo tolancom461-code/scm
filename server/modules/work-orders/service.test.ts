@@ -4,9 +4,7 @@ import type { AccessContext } from "../../core/policy";
 import { get, issue, preview } from "./service";
 
 const database = vi.hoisted(() => vi.fn());
-const allocate = vi.hoisted(() => vi.fn());
 vi.mock("../../core/database", () => ({ database }));
-vi.mock("../../core/numbering", () => ({ allocateDocumentNumber: allocate }));
 vi.mock("../../core/audit", () => ({ recordChange: vi.fn() }));
 
 const user: AccessContext = {
@@ -61,12 +59,14 @@ async function fixture() {
     task(4, 1),
     task(6, null),
   ];
+  const projects = new Map([
+    [7, { name: "Boats", number: "PRJ-26-12-0090", tasks }],
+    [8, { name: "Dining", number: "PRJ-26-12-0091", tasks: [task(20, null)] }],
+  ]);
   const documents = new Map<number, WorkOrderDocument>();
   const files: { id: number; taskId: number; name: string }[] = [];
   const visibleFileIds = new Set<number>();
   const claims = new Map<number, number>();
-  let number = 0;
-  allocate.mockImplementation(() => "WO-" + ++number);
   const db = drizzle(async (sql, params) => {
     if (sql.includes("from `documents`")) {
       if (sql.includes("order by")) {
@@ -89,20 +89,25 @@ async function fixture() {
       };
     }
     if (sql.includes("from `pm_projects`")) {
+      const projectId = Number(params[0]);
+      const project = projects.get(projectId);
       return {
         rows:
-          params[0] === 7 && params.slice(1).includes(7)
-            ? [[7, "Boats", "PRJ-7"]]
+          project && params.slice(1).includes(projectId)
+            ? [[projectId, project.name, project.number]]
             : [],
       };
     }
-    if (sql.includes("from `pm_tasks`")) return { rows: tasks };
+    if (sql.includes("from `pm_tasks`"))
+      return { rows: projects.get(Number(params[0]))?.tasks ?? [] };
     if (sql.includes("from `pm_work_order_tasks`")) {
       return {
-        rows: [...claims].map(([taskId, id]) => {
-          const doc = documents.get(id)!;
-          return [taskId, id, doc.number, doc.originalNumber];
-        }),
+        rows: [...claims]
+          .filter(([, id]) => documents.get(id)?.projectId === params[0])
+          .map(([taskId, id]) => {
+            const doc = documents.get(id)!;
+            return [taskId, id, doc.number, doc.originalNumber];
+          }),
       };
     }
     if (sql.includes("from `pm_material_requisitions`")) {
@@ -123,18 +128,33 @@ async function fixture() {
       };
     }
     if (sql.includes("from `pm_work_orders`")) {
+      if (sql.startsWith("select `number` from")) {
+        const [projectId, kind, originalNumber] = params;
+        return {
+          rows: [...documents.values()]
+            .filter(
+              d =>
+                d.projectId === projectId &&
+                d.kind === kind &&
+                (kind === "original" || d.originalNumber === originalNumber)
+            )
+            .map(d => [d.number]),
+        };
+      }
       if (sql.includes("order by")) {
         return {
           rows: [...documents.values()]
             .filter(
               d =>
-                params.includes(d.number) || params.includes(d.originalNumber)
+                d.projectId === params[0] &&
+                (params.includes(d.number) || params.includes(d.originalNumber))
             )
             .map(d => [d, d.number]),
         };
       }
       const doc = documents.get(params[0] as number);
-      const permitted = params.length === 1 || params.slice(1).includes(7);
+      const permitted =
+        params.length === 1 || params.slice(1).includes(doc?.projectId);
       return { rows: doc && permitted ? [[doc]] : [] };
     }
     if (sql.startsWith("insert into `pm_work_orders`")) {
@@ -142,7 +162,11 @@ async function fixture() {
       const encoded = params.find(
         p => typeof p === "string" && p.startsWith("{")
       );
-      documents.set(id, JSON.parse(encoded as string));
+      const saved: WorkOrderDocument = JSON.parse(encoded as string);
+      expect([...documents.values()].some(d => d.number === saved.number)).toBe(
+        false
+      );
+      documents.set(id, saved);
       return { rows: [{ insertId: id, affectedRows: 1 }] };
     }
     if (sql.startsWith("insert into `pm_work_order_tasks`")) {
@@ -161,7 +185,6 @@ async function fixture() {
 }
 
 beforeEach(() => {
-  allocate.mockReset();
   database.mockReset();
 });
 describe("project work order issuance", () => {
@@ -192,6 +215,8 @@ describe("project work order issuance", () => {
       { ...target, fingerprint: first.fingerprint },
       user
     );
+    const basicNumber = "WO-PRJ-26-12-0090-001";
+    expect((await get(original.id, user)).number).toBe(basicNumber);
     f.tasks[1][2] = "Changed after issue";
     expect((await get(original.id, user)).tasks[1].name).toBe("Task 2");
     expect((await preview(target, user)).existingId).toBe(original.id);
@@ -205,14 +230,14 @@ describe("project work order issuance", () => {
     expect(next.document).toMatchObject({
       kind: "supplement",
       rootTaskId: 1,
-      originalNumber: "WO-1",
+      originalNumber: basicNumber,
     });
     expect(next.document.tasks.map(t => [t.id, t.previousOrderNumber])).toEqual(
       [
-        [1, "WO-1"],
-        [2, "WO-1"],
-        [3, "WO-1"],
-        [4, "WO-1"],
+        [1, basicNumber],
+        [2, basicNumber],
+        [3, basicNumber],
+        [4, basicNumber],
         [5, null],
       ]
     );
@@ -224,10 +249,152 @@ describe("project work order issuance", () => {
       { ...added, fingerprint: next.fingerprint },
       user
     );
+    expect((await get(supplemental.id, user)).number).toBe(basicNumber + "-01");
     expect((await preview(target, user)).existingId).toBe(supplemental.id);
     expect(f.claims.size).toBe(5);
     expect(f.documents.size).toBe(2);
   });
+
+  it("numbers base orders per project and all supplements directly under their own base", async () => {
+    const f = await fixture();
+    const engineer = {
+      ...user,
+      scope: { ...user.scope, constructionProjectIds: [7, 8] },
+    };
+    async function issueTask(projectId: number, taskId: number) {
+      const selected = { projectId, taskId };
+      const { fingerprint } = await preview(selected, engineer);
+      const request = { ...selected, fingerprint, selectedAttachmentIds: [] };
+      const result = await issue(request, engineer);
+      expect(await issue(request, engineer)).toEqual(result);
+      return get(result.id, engineer);
+    }
+
+    const base1 = "WO-PRJ-26-12-0090-001";
+    const base2 = "WO-PRJ-26-12-0090-002";
+    expect(await issueTask(7, 1)).toMatchObject({
+      number: base1,
+      originalNumber: null,
+    });
+    f.tasks.push(task(9, 2));
+    expect(await issueTask(7, 9)).toMatchObject({
+      number: base1 + "-01",
+      originalNumber: base1,
+    });
+    expect((await issueTask(8, 20)).number).toBe("WO-PRJ-26-12-0091-001");
+    expect((await issueTask(7, 6)).number).toBe(base2);
+    f.tasks.push(task(10, 6), task(11, 9));
+    expect(await issueTask(7, 10)).toMatchObject({
+      number: base2 + "-01",
+      originalNumber: base2,
+    });
+    expect(await issueTask(7, 11)).toMatchObject({
+      number: base1 + "-02",
+      originalNumber: base1,
+      rootTaskId: 1,
+    });
+    expect(f.documents.size).toBe(6);
+  });
+
+  it("keeps the independently issued child and parent in separate order families", async () => {
+    const f = await fixture();
+    const childTarget = { ...target, taskId: 2 };
+    const childPreview = await preview(childTarget, user);
+    const childBase = await issue(
+      { ...childTarget, fingerprint: childPreview.fingerprint },
+      user
+    );
+    const childNumber = (await get(childBase.id, user)).number!;
+
+    // This grandchild already belongs to the child's family when the parent is issued.
+    f.tasks.push(task(9, 2));
+    const parentPreview = await preview(target, user);
+    expect(parentPreview.document.kind).toBe("original");
+    expect(parentPreview.document.tasks.map(t => t.id)).not.toContain(9);
+    const parentBase = await issue(
+      { ...target, fingerprint: parentPreview.fingerprint },
+      user
+    );
+    const parentNumber = (await get(parentBase.id, user)).number!;
+    expect(parentNumber).not.toBe(childNumber);
+    expect((await preview(target, user)).existingId).toBe(parentBase.id);
+
+    f.tasks.push(task(10, 1));
+    const parentChange = await preview(target, user);
+    expect(
+      parentChange.document.tasks
+        .filter(t => !t.previousOrderNumber)
+        .map(t => t.id)
+    ).toEqual([10]);
+    const parentSupplement = await issue(
+      { ...target, fingerprint: parentChange.fingerprint },
+      user
+    );
+    expect(await get(parentSupplement.id, user)).toMatchObject({
+      number: parentNumber + "-01",
+      originalNumber: parentNumber,
+    });
+    const childChange = await preview(childTarget, user);
+    expect(
+      childChange.document.tasks
+        .filter(t => !t.previousOrderNumber)
+        .map(t => t.id)
+    ).toEqual([9]);
+    const childSupplement = await issue(
+      { ...childTarget, fingerprint: childChange.fingerprint },
+      user
+    );
+    expect(await get(childSupplement.id, user)).toMatchObject({
+      number: childNumber + "-01",
+      originalNumber: childNumber,
+    });
+    expect((await preview(target, user)).existingId).toBe(parentSupplement.id);
+    expect((await preview(childTarget, user)).existingId).toBe(
+      childSupplement.id
+    );
+  });
+
+  it("branches from legacy numbers while preserving historical base and supplement records", async () => {
+    const f = await fixture();
+    const legacyNumber = "WO-26-12-0007";
+    const legacySupplement = "WO-26-12-0013";
+    const before = (await preview(target, user)).document;
+    const original = {
+      ...before,
+      number: legacyNumber,
+      issuedAt: "2026-12-01T09:00:00Z",
+    };
+    f.documents.set(1, original);
+    for (const t of original.tasks) f.claims.set(t.id, 1);
+    f.tasks.push(task(5, 1));
+    const addition = (await preview({ ...target, taskId: 5 }, user)).document;
+    const historical = {
+      ...addition,
+      number: legacySupplement,
+      issuedAt: "2026-12-02T09:00:00Z",
+    };
+    f.documents.set(2, historical);
+    f.claims.set(5, 2);
+
+    f.tasks.push(task(9, 5));
+    const selected = { ...target, taskId: 9 };
+    const { fingerprint } = await preview(selected, user);
+    const next = await issue({ ...selected, fingerprint }, user);
+    expect(await get(next.id, user)).toMatchObject({
+      number: legacyNumber + "-02",
+      originalNumber: legacyNumber,
+    });
+    const independent = { ...target, taskId: 6 };
+    const upcoming = await preview(independent, user);
+    const nextBase = await issue(
+      { ...independent, fingerprint: upcoming.fingerprint },
+      user
+    );
+    expect((await get(nextBase.id, user)).number).toBe("WO-PRJ-26-12-0090-002");
+    expect(await get(1, user)).toEqual(original);
+    expect(await get(2, user)).toEqual(historical);
+  });
+
   it("freezes only selected visible files of newly issued tasks and reprints that selection", async () => {
     const f = await fixture();
     f.files.push(
