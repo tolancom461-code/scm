@@ -1410,6 +1410,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
   const channel=hostOptions.get('channel');
   const embedded=window.parent!==window&&Number.isSafeInteger(projectId)&&projectId>0&&Boolean(channel);
   const allowMaterialRequisitions=embedded&&hostOptions.get('requisitions')==='1';
+  const allowWorkOrders=embedded&&hostOptions.get('workOrders')==='1';
   'use strict';
   const I = window.GanttI18n;
   const E = window.GanttEngine, P = window.GanttProgress, $ = id => document.getElementById(id);
@@ -2296,17 +2297,19 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     const requisition=allowMaterialRequisitions&&taskId
       ?'<button type="button" class="button compact task-context-requisition" data-requisition="'+taskId+'"><span aria-hidden="true">+</span><span>'+requisitionLabel+'</span></button>':'';
     const color=taskId?portfolioColorButton(project,taskId,palette?.color??project?.color,true):'';
-    taskContextActions.innerHTML=requisition+color;
-    taskContextActions.hidden=!requisition&&!color;
+    const workOrder=allowWorkOrders&&taskId
+      ?'<button type="button" class="button compact" data-work-order="'+taskId+'">'+esc(portfolioCopy('أمر التشغيل','Work order','ورک آرڈر'))+'</button>':'';
+    taskContextActions.innerHTML=requisition+workOrder+color;
+    taskContextActions.hidden=!requisition&&!color&&!workOrder;
     taskContextError.hidden=true;
     taskContextError.textContent='';
   }
   function mayUseTaskContextActions() {
     if($('taskDialog').open&&!readOnly&&taskSnapshot!==formSignature()) {
       taskContextError.textContent=portfolioCopy(
-        'احفظ تغييرات المهمة أولًا، ثم افتح طلب الاحتياج أو لون المهمة.',
-        'Save the task changes before opening a material requisition or its color.',
-        'مواد کی درخواست یا رنگ کھولنے سے پہلے کام کی تبدیلیاں محفوظ کریں۔');
+        'احفظ تغييرات المهمة أولًا.',
+        'Save the task changes first.',
+        'پہلے کام کی تبدیلیاں محفوظ کریں۔');
       taskContextError.hidden=false;
       return false;
     }
@@ -3131,6 +3134,11 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
       return;
     }
     const requisition=event.target.closest('[data-requisition]');
+    const workOrder=event.target.closest('[data-work-order]');
+    if(workOrder&&allowWorkOrders){
+      if(!mayUseTaskContextActions()||!mayLeaveActiveInteraction())return;
+      sendToHost('pscm:open-work-order',{taskId:Number(workOrder.dataset.workOrder)});return;
+    }
     if(requisition&&allowMaterialRequisitions){
       if(requisition.closest('#taskDialog')&&(!mayUseTaskContextActions()||!mayLeaveActiveInteraction()))return;
       sendToHost('pscm:material-requisition',{taskId:Number(requisition.dataset.requisition)});return;

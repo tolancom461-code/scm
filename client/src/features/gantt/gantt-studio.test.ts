@@ -634,6 +634,8 @@ describe("embedded Gantt Studio", () => {
       taskContextActions,
       taskContextError,
       allowMaterialRequisitions: false,
+      allowWorkOrders: false,
+      portfolioCopy: (ar: string) => ar,
       I: { t: (value: string) => value },
       esc: (value: string) => value,
       portfolioColorButton: (_project: unknown, id: number, color: string) =>
@@ -661,6 +663,11 @@ describe("embedded Gantt Studio", () => {
     vm.runInContext("renderTaskContextActions(state.tasks[2])", context);
     expect(taskContextActions.innerHTML).toBe("1003:#2775b5");
     expect(taskContextError).toEqual({ hidden: true, textContent: "" });
+    context.allowWorkOrders = true;
+    vm.runInContext("renderTaskContextActions(state.tasks[2])", context);
+    expect(taskContextActions.innerHTML).toContain('data-work-order="1003"');
+    vm.runInContext("renderTaskContextActions(null)", context);
+    expect(taskContextActions.innerHTML).not.toContain("data-work-order");
   });
 
   it("loads project-unit field lengths and keeps the standalone engine checks green", () => {

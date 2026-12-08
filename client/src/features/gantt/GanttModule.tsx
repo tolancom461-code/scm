@@ -24,6 +24,7 @@ import {
 import { MaterialRequisitionForm } from "../material-requisitions/MaterialRequisitions";
 import { mrText } from "../material-requisitions/copy";
 import { TaskMaterialPanel } from "../project-management/TaskMaterialProgress";
+import { WorkOrderDialog } from "../work-orders/WorkOrderActions";
 import { TaskDependencyPanel } from "./TaskDependencyPanel";
 import { useGanttReview } from "./useGanttReview";
 import {
@@ -856,6 +857,7 @@ function ScopedGanttModule({
       taskId: number | null;
     } | null>(null),
     [materialTaskId, setMaterialTaskId] = useState<number | null>(null),
+    [workOrderTaskId, setWorkOrderTaskId] = useState<number | null>(null),
     [dependencyTaskId, setDependencyTaskId] = useState<number | null>(null),
     [waitingForStudioSave, setWaitingForStudioSave] = useState(false),
     [openingRequisition, setOpeningRequisition] = useState(false);
@@ -1259,6 +1261,12 @@ function ScopedGanttModule({
         requestRequisition(message.taskId);
       return;
     }
+    if (message.type === "pscm:open-work-order") {
+      const taskId = message.taskId;
+      if (canView && Number.isSafeInteger(taskId) && detail.data?.tasks.some(task => task.id === taskId))
+        runAfterStudioSave(() => setWorkOrderTaskId(taskId));
+      return;
+    }
     if (message.type === "pscm:open-task-materials") {
       if (
         canView &&
@@ -1602,8 +1610,17 @@ function ScopedGanttModule({
             "Approved Gantt chart",
             "منظور شدہ گانٹ چارٹ"
           )}
-          src={`/gantt-studio/index.html?v=pscm-bridge-9&project=${projectId}&channel=${channel}&requisitions=${canCreateRequisition ? "1" : "0"}`}
+          src={`/gantt-studio/index.html?v=pscm-bridge-10&project=${projectId}&channel=${channel}&workOrders=${canView ? "1" : "0"}&requisitions=${canCreateRequisition ? "1" : "0"}`}
           className="gantt-studio-frame"
+        />
+      )}
+      {workOrderTaskId !== null && (
+        <WorkOrderDialog
+          projectId={projectId}
+          taskId={workOrderTaskId}
+          permissions={user.permissions}
+          locale={locale}
+          onClose={() => setWorkOrderTaskId(null)}
         />
       )}
       {materialTaskId !== null && (

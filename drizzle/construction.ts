@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/mysql-core";
 import type { GanttPaletteId } from "../shared/gantt-colors";
 import type { HolidayRange } from "../shared/work-calendar";
+import type { WorkOrderDocument, WorkOrderKind } from "../shared/work-orders";
 import { users } from "./schema";
 export const constructionProjects = mysqlTable(
   "pm_projects",
@@ -58,6 +59,27 @@ export const constructionProjects = mysqlTable(
   },
   t => [index("pm_projects_status_idx").on(t.status)]
 );
+export const projectWorkOrders = mysqlTable("pm_work_orders", {
+  id: int("id").autoincrement().primaryKey(),
+  number: varchar("number", { length: 50 }).notNull().unique(),
+  projectId: int("project_id").notNull().references(() => constructionProjects.id),
+  projectNumber: varchar("project_number", { length: 50 }).notNull(),
+  projectName: varchar("project_name", { length: 255 }).notNull(),
+  rootTaskId: int("root_task_id").notNull(),
+  rootTaskName: varchar("root_task_name", { length: 255 }).notNull(),
+  kind: varchar("kind", { length: 16 }).$type<WorkOrderKind>().notNull(),
+  originalNumber: varchar("original_number", { length: 50 }),
+  issuedBy: int("issued_by").notNull().references(() => users.id),
+  issuedAt: timestamp("issued_at").notNull().defaultNow(),
+  snapshot: json("snapshot").$type<WorkOrderDocument>().notNull(),
+}, t => [index("pm_wo_project_idx").on(t.projectId, t.id)]);
+
+// Keep claims after scheduling changes, including removal of a task.
+export const workOrderTasks = mysqlTable("pm_work_order_tasks", {
+  taskId: int("task_id").primaryKey(),
+  orderId: int("order_id").notNull().references(() => projectWorkOrders.id),
+}, t => [index("pm_wo_tasks_order_idx").on(t.orderId)]);
+
 export const projectEvents = mysqlTable(
   "pm_project_events",
   {

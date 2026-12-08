@@ -10,6 +10,7 @@ import {
   Globe2,
   ShieldCheck,
   ClipboardCheck,
+  ClipboardList,
   ChartGantt,
   PackageSearch,
 } from "lucide-react";
@@ -67,6 +68,9 @@ const ProjectModule = lazy(() =>
 const GanttModule = lazy(() =>
   import("../gantt/GanttModule").then(m => ({ default: m.GanttModule }))
 );
+const WorkOrderArchive = lazy(() =>
+  import("../work-orders/WorkOrderArchive").then(m => ({ default: m.WorkOrderArchive }))
+);
 const MaterialRequisitions = lazy(() =>
   import("../material-requisitions/MaterialRequisitions").then(m => ({
     default: m.MaterialRequisitions,
@@ -87,6 +91,7 @@ type User = {
 };
 type Page =
   | "projectModule"
+  | "workOrders"
   | "gantt"
   | "materialRequisitions"
   | "contracts"
@@ -157,6 +162,12 @@ export function PhaseOneWorkspace({
       page: "projectModule" as const,
       label: "projectModule" as const,
       icon: Building2,
+      permission: "pm.view",
+    },
+    {
+      page: "workOrders" as const,
+      label: "workOrders" as const,
+      icon: ClipboardList,
       permission: "pm.view",
     },
     {
@@ -244,6 +255,7 @@ export function PhaseOneWorkspace({
   const query = trpc.phaseOne.state.useQuery(undefined, {
     enabled:
       page !== "projectModule" &&
+      page !== "workOrders" &&
       page !== "gantt" &&
       page !== "materialRequisitions" &&
       [
@@ -493,6 +505,10 @@ export function PhaseOneWorkspace({
           ) : page === "projectModule" ? (
             <Suspense fallback={<p>…</p>}>
               <ProjectModule locale={locale} user={user} />
+            </Suspense>
+          ) : page === "workOrders" ? (
+            <Suspense fallback={<p>…</p>}>
+              <WorkOrderArchive locale={locale} />
             </Suspense>
           ) : page === "gantt" ? (
             <Suspense fallback={<p>…</p>}>

@@ -39,6 +39,7 @@ import { TaskDependencyAction } from "../gantt/TaskDependencyPanel";
 import { HolidayCalendar } from "./HolidayCalendar";
 import { ProjectMaterialCosts } from "./ProjectMaterialCosts";
 import { TaskMaterialTrigger } from "./TaskMaterialProgress";
+import { WorkOrderButton } from "../work-orders/WorkOrderActions";
 import {
   ProjectListView,
   type ProjectListTaskSelection,
@@ -745,6 +746,7 @@ function ProjectListEditor({
   return (
     <TaskForm
       projectId={project.id}
+      permissions={user.permissions}
       parentId={row ? row.parentId : selection.parentId}
       row={row}
       tasks={tasks}
@@ -2226,6 +2228,7 @@ function ProjectDetail({
       {task && directory && (
         <TaskForm
           projectId={id}
+          permissions={user.permissions}
           parentId={task.parentId}
           row={task.row}
           tasks={tasks}
@@ -2355,6 +2358,7 @@ function TaskExecutionDetails({
 }
 function TaskForm({
   projectId,
+  permissions,
   parentId,
   row,
   tasks,
@@ -2370,6 +2374,7 @@ function TaskForm({
   saved,
 }: {
   projectId: number;
+  permissions: string[];
   parentId: number | null;
   row?: Task;
   tasks: Task[];
@@ -2784,6 +2789,12 @@ function TaskForm({
               projectId={projectId}
               taskId={row.id}
               locale={locale}
+            />
+            <WorkOrderButton
+              projectId={projectId}
+              taskId={row.id}
+              locale={locale}
+              permissions={permissions}
             />
             <TaskDependencyAction
               projectId={projectId}

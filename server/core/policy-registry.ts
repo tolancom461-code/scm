@@ -5,6 +5,10 @@ export type RoutePolicy = {
   any?: string[];
 };
 export const routePolicies: Record<string, RoutePolicy> = {
+  "workOrders.list": { any: ["pm.view"] },
+  "workOrders.get": { any: ["pm.view"] },
+  "workOrders.preview": { any: ["pm.view"] },
+  "workOrders.issue": { any: ["pm.tasks.manage"] },
   "projectManagement.list": { any: ["pm.view"] },
   "projectManagement.listView": { any: ["pm.view"] },
   "projectManagement.directory": { any: ["pm.view"] },

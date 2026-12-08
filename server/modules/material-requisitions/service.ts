@@ -231,7 +231,7 @@ function snapshot(value: string | null): Snapshot | null {
     throw new DomainError("INVALID_INPUT");
   }
 }
-async function itemsFor(db: Database | Transaction, ids: number[]) {
+export async function itemsFor(db: Database | Transaction, ids: number[]) {
   if (!ids.length) return [];
   const rows = await db
     .select({
@@ -261,7 +261,7 @@ async function itemsFor(db: Database | Transaction, ids: number[]) {
       : null,
   }));
 }
-function displayItems(
+export function displayItems(
   items: Item[],
   status: string,
   start: string | null,

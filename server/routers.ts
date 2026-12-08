@@ -1,4 +1,5 @@
 import { projectManagementRouter } from "./modules/project-management/router";
+import { workOrdersRouter } from "./modules/work-orders/router";
 import { ganttRouter } from "./modules/gantt/router";
 import { router } from "./_core/trpc";
 import { authRouter } from "./modules/auth/router";
@@ -10,6 +11,7 @@ import { documentsRouter } from "./modules/documents/router";
 import { materialRequisitionsRouter } from "./modules/material-requisitions/router";
 import { cmmsReferencesRouter } from "./modules/cmms-integration/references-router";
 export const appRouter = router({
+  workOrders: workOrdersRouter,
   projectManagement: projectManagementRouter,
   gantt: ganttRouter,
   auth: authRouter,

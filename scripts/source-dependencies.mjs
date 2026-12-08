@@ -14,6 +14,8 @@ const extensions = [
   "/index.tsx",
 ];
 export function resolveLocal(spec, from) {
+  // Vite's ?inline imports the contents of the same CSS file.
+  spec = spec.replace(/\.css\?inline$/, ".css");
   const base = spec.startsWith("@/")
     ? path.join(root, "client/src", spec.slice(2))
     : spec.startsWith("@shared/")

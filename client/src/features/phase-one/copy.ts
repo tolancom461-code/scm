@@ -2,6 +2,7 @@ import type { Locale } from "@/lib/i18n";
 import { systemBrand } from "@/lib/branding";
 const labels = {
   projectModule: ["وحدة المشاريع", "Project module", "منصوبوں کی اکائی"],
+  workOrders: ["أوامر تشغيل المشاريع", "Project work orders", "منصوبوں کے ورک آرڈرز"],
   gantt: ["مخطط جانت", "Gantt chart", "گینٹ چارٹ"],
   materialRequisitions: [
     "طلبات الاحتياج",
