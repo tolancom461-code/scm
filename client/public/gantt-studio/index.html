@@ -209,6 +209,9 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
 .task-sidebar .task-row[data-depth] .task-details b.task-name-badge::before{display:none;content:none}
 .task-child-count{display:inline-flex;align-items:center;gap:3px;flex:none;color:var(--muted);font-size:10px;line-height:1.4;font-weight:400;white-space:nowrap}
 .task-child-count svg{width:11px;height:11px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+#reviewModeBtn{background:#e5f3f5;border-color:#99cdd5;color:#006b80;font-weight:700}
+#reviewModeBtn:hover{background:#d4ebef;border-color:#70b5c1}
+#reviewModeBtn svg{flex:none}
 </style>
 </head>
 <body>
@@ -235,7 +238,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
       <div class="workspace-toolbar">
         <div class="toolbar-cluster"><label id="schedulingControl" class="scheduling-control" title="السحب اليدوي متاح دائمًا؛ هذا الخيار يحدد هل تُحدَّث المهام المرتبطة أيضًا"><input id="autoScheduleToggle" type="checkbox" role="switch" checked><span>تحديث المهام المرتبطة تلقائيًا</span><b id="scheduleStatus">مفعّل</b></label><button id="undoBtn" class="icon-button" title="تراجع Ctrl+Z — يعمل بالعربية والإنجليزية" aria-label="تراجع" aria-keyshortcuts="Control+Z Meta+Z">↶</button><button id="redoBtn" class="icon-button" title="إعادة Ctrl+Shift+Z أو Ctrl+Y" aria-label="إعادة" aria-keyshortcuts="Control+Shift+Z Control+Y Meta+Shift+Z">↷</button><span class="separator"></span><button id="linkBtn" class="button compact">⤷ علاقة</button><button id="recalculateBtn" class="button compact" title="إزالة قيود لا يبدأ قبل والجدولة من أقرب بداية">إعادة الجدولة</button></div>
         <div class="toolbar-cluster"><button id="criticalBtn" class="button compact toggle active" aria-pressed="true">المسار الحرج</button><button id="linksBtn" class="button compact toggle active" aria-pressed="true">الروابط</button><button id="baselineBtn" class="button compact toggle active" aria-pressed="true">خط الأساس</button><button id="saveBaselineBtn" class="icon-button" title="حفظ خط أساس جديد" aria-label="حفظ خط أساس جديد">◎</button></div>
-        <button id="reviewModeBtn" class="button compact" type="button" hidden>استعراض</button>
+        <button id="reviewModeBtn" class="button compact" type="button" hidden><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>استعراض</span></button>
       </div>
       <div class="workspace-subtoolbar">
         <div class="toolbar-cluster"><div class="search"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="ابحث عن مهمة أو مسؤول…" aria-label="البحث في المهام"></div><select id="phaseFilter" aria-label="تصفية المرحلة"><option value="">كل المراحل</option></select><select id="statusFilter" aria-label="تصفية الحالة"><option value="">كل الحالات</option><option value="critical">الحرجة فقط</option><option value="done">مكتملة</option><option value="active">قيد التنفيذ</option><option value="todo">لم تبدأ</option><option value="late">متأخرة عن تاريخ المتابعة</option></select></div>

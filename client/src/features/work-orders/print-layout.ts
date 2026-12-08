@@ -46,9 +46,15 @@ function requestLabel(task: WorkOrderTask, number: string) {
 export function workOrderMarkup(order: WorkOrderDocument) {
   const isSupplement = order.kind === "supplement";
   const title = isSupplement ? "أمر تشغيل تكميلي" : "أمر تشغيل";
+  const taskLabel =
+    order.displayTaskId != null &&
+    order.tasks.find(task => task.id === order.displayTaskId)?.parentId != null
+      ? "المهمة"
+      : "المهمة الرئيسية";
   const rows = order.tasks
     .filter(
       task =>
+        order.displayTaskId != null ||
         task.id !== order.rootTaskId ||
         order.tasks.length === 1 ||
         task.requestNumbers.length > 0 ||
@@ -81,7 +87,7 @@ export function workOrderMarkup(order: WorkOrderDocument) {
       dateOfIssue ? "تاريخ الإصدار " + code(dateOfIssue) : "معاينة قبل الإصدار"
     }</span></div>
     <h1>${title}</h1><p class="english">${isSupplement ? "Supplementary Work Order" : "Work Order"}</p>
-    <h2>المهمة الرئيسية · ${escape(order.rootTaskName)}</h2>
+    <h2>${taskLabel} · ${escape(order.rootTaskName)}</h2>
     <table><colgroup><col style="width:20%"><col style="width:30%"><col style="width:20%"><col style="width:30%"></colgroup>
     <tbody><tr><th>${isSupplement ? "رقم أمر التشغيل التكميلي" : "رقم أمر التشغيل"}</th><td>${code(order.number)}</td>
     <th>المشروع</th><td>${escape(order.projectName)}<br>${code(order.projectNumber)}</td></tr>

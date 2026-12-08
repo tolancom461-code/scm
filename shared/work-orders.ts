@@ -43,11 +43,43 @@ export interface WorkOrderDocument {
   projectName: string;
   projectNumber: string;
   rootTaskId: number;
+  displayTaskId?: number;
   rootTaskName: string;
   startDate: string | null;
   endDate: string | null;
   tasks: WorkOrderTask[];
   totalCost: number | null;
+}
+
+// Project the frozen snapshot for display without changing its issuance scope.
+export function scopeWorkOrderDocument(
+  document: WorkOrderDocument,
+  taskId = document.displayTaskId ?? document.rootTaskId
+): WorkOrderDocument | null {
+  const selected = document.tasks.find(task => task.id === taskId);
+  if (!selected) return null;
+  const tasks =
+    selected.parentId === null
+      ? document.tasks.filter(
+          task => task.id === selected.id || task.parentId === selected.id
+        )
+      : [selected];
+  const currentTasks = tasks.filter(task => !task.previousOrderNumber);
+  const totalCost =
+    document.totalCost !== null &&
+    currentTasks.every(task => task.totalCost !== null)
+      ? currentTasks.reduce((total, task) => total + task.totalCost!, 0)
+      : null;
+  return {
+    ...document,
+    displayTaskId: selected.id,
+    rootTaskId: selected.id,
+    rootTaskName: selected.name,
+    startDate: selected.startDate,
+    endDate: selected.endDate,
+    tasks,
+    totalCost,
+  };
 }
 
 export interface WorkOrderListRow {

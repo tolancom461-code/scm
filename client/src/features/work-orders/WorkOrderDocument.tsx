@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { WorkOrderDocument as Snapshot } from "@shared/work-orders";
+import {
+  scopeWorkOrderDocument,
+  type WorkOrderDocument as Snapshot,
+} from "@shared/work-orders";
 import type { Locale } from "@/lib/i18n";
 import { appendAttachments } from "./print-attachments";
 import { paginateMaterials, workOrderMarkup } from "./print-layout";
@@ -7,10 +10,12 @@ import { paginateMaterials, workOrderMarkup } from "./print-layout";
 export function WorkOrderDocument({
   snapshot,
   locale = "ar",
+  taskId,
   onReadyChange,
 }: {
   snapshot: Snapshot;
   locale?: Locale;
+  taskId?: number;
   onReadyChange?: (ready: boolean) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -21,11 +26,26 @@ export function WorkOrderDocument({
   } | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const markup = useMemo(() => workOrderMarkup(snapshot), [snapshot]);
+  const displaySnapshot = useMemo(
+    () =>
+      taskId != null || snapshot.displayTaskId != null
+        ? scopeWorkOrderDocument(snapshot, taskId)
+        : snapshot,
+    [snapshot, taskId]
+  );
+  const markup = useMemo(
+    () => (displaySnapshot ? workOrderMarkup(displaySnapshot) : ""),
+    [displaySnapshot]
+  );
   const t = (ar: string, en: string, ur: string) =>
     locale === "en" ? en : locale === "ur" ? ur : ar;
   useEffect(() => {
-    if (!loaded || loaded !== frame.current?.contentDocument) return;
+    if (
+      !loaded ||
+      loaded !== frame.current?.contentDocument ||
+      !displaySnapshot
+    )
+      return;
     const signalController = new AbortController();
     const urls: string[] = [];
     setPrepared(null);
@@ -33,10 +53,15 @@ export function WorkOrderDocument({
     void (async () => {
       await loaded.fonts.ready;
       signalController.signal.throwIfAborted();
-      paginateMaterials(loaded, snapshot);
-      await appendAttachments(loaded, snapshot, signalController.signal, urls);
+      paginateMaterials(loaded, displaySnapshot);
+      await appendAttachments(
+        loaded,
+        displaySnapshot,
+        signalController.signal,
+        urls
+      );
       if (!signalController.signal.aborted) {
-        setPrepared({ document: loaded, snapshot });
+        setPrepared({ document: loaded, snapshot: displaySnapshot });
       }
     })().catch((e: unknown) => {
       if (!signalController.signal.aborted)
@@ -50,16 +75,26 @@ export function WorkOrderDocument({
       loaded.querySelectorAll("section.sheet").forEach(node => node.remove());
       urls.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [loaded, snapshot, retry]);
+  }, [loaded, displaySnapshot, retry]);
   const ready =
     !!prepared &&
-    prepared.snapshot === snapshot &&
+    prepared.snapshot === displaySnapshot &&
     prepared.document === loaded &&
     prepared.document === frame.current?.contentDocument;
   useEffect(() => {
     onReadyChange?.(ready);
     return () => onReadyChange?.(false);
   }, [ready, onReadyChange]);
+  if (!displaySnapshot)
+    return (
+      <p role="alert">
+        {t(
+          "المهمة المختارة غير موجودة في نسخة أمر التشغيل.",
+          "The selected task is not included in this work order.",
+          "منتخب کام اس ورک آرڈر میں شامل نہیں ہے۔"
+        )}
+      </p>
+    );
   return (
     <section
       aria-label={t(

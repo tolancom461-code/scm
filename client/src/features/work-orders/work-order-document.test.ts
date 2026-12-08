@@ -1,0 +1,158 @@
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import {
+  scopeWorkOrderDocument,
+  type WorkOrderDocument as Snapshot,
+  type WorkOrderTask,
+} from "@shared/work-orders";
+import { WorkOrderDocument } from "./WorkOrderDocument";
+import { scopedAttachments, workOrderMarkup } from "./print-layout";
+
+const task = (
+  id: number,
+  parentId: number | null,
+  name: string
+): WorkOrderTask => ({
+  id,
+  parentId,
+  name,
+  startDate: "2026-12-08",
+  endDate: null,
+  status: "Working",
+  previousOrderNumber: null,
+  requestNumbers: [],
+  requestStatuses: {},
+  materials: [],
+  attachments: [
+    {
+      id: id + 100,
+      fileName: name + ".pdf",
+      mimeType: "application/pdf",
+      url: "/documents/files/" + (id + 100),
+    },
+  ],
+  totalCost: null,
+});
+
+function snapshot(): Snapshot {
+  return {
+    number: "WO-PRJ-7-001",
+    issuedAt: "2026-12-08T09:00:00Z",
+    issuedBy: "Engineer",
+    kind: "original",
+    originalNumber: null,
+    projectId: 7,
+    projectNumber: "PRJ-7",
+    projectName: "Project",
+    rootTaskId: 1,
+    rootTaskName: "Electrical",
+    startDate: "2026-12-08",
+    endDate: null,
+    tasks: [
+      task(1, null, "Electrical"),
+      task(2, 1, "Lighting"),
+      task(3, 2, "Lamp installation"),
+      task(4, 3, "Lamp testing"),
+      task(5, 1, "Cabling"),
+    ],
+    totalCost: null,
+  };
+}
+
+beforeEach(() => vi.stubGlobal("React", React));
+afterEach(() => vi.unstubAllGlobals());
+
+describe("work order preview and print use the selected task", () => {
+  it("shows the main task and direct children, including an empty main-task row", () => {
+    const source = snapshot();
+    const scoped = scopeWorkOrderDocument(source, 1)!;
+    const markup = workOrderMarkup(scoped);
+    expect(markup).toContain("<td>1 ـ Electrical");
+    expect(markup).toContain("<h2>المهمة الرئيسية · Electrical</h2>");
+    expect(markup).toContain("Lighting");
+    expect(markup).toContain("Cabling");
+    expect(markup).not.toContain("Lamp installation");
+    expect(markup).not.toContain("Lamp testing");
+    expect(scopedAttachments(scoped).map(row => row.file.id)).toEqual([
+      101, 102, 105,
+    ]);
+    const rendered = renderToStaticMarkup(
+      React.createElement(WorkOrderDocument, { snapshot: source, taskId: 1 })
+    );
+    expect(rendered).toContain("Lighting");
+    expect(rendered).not.toContain("Lamp installation");
+  });
+
+  it.each([
+    [2, "Lighting"],
+    [3, "Lamp installation"],
+    [4, "Lamp testing"],
+  ])(
+    "opens task %i alone even when its saved order belongs to an ancestor",
+    (taskId, name) => {
+      const source = snapshot();
+      const rendered = renderToStaticMarkup(
+        React.createElement(WorkOrderDocument, {
+          snapshot: source,
+          taskId: Number(taskId),
+        })
+      );
+      expect(rendered).toContain(name);
+      expect(
+        workOrderMarkup(scopeWorkOrderDocument(source, Number(taskId))!)
+      ).toContain("<h2>المهمة · " + name + "</h2>");
+      for (const row of source.tasks.filter(row => row.id !== taskId)) {
+        expect(rendered).not.toContain(row.name);
+      }
+      expect(
+        scopedAttachments(scopeWorkOrderDocument(source, Number(taskId))!).map(
+          row => row.file.id
+        )
+      ).toEqual([Number(taskId) + 100]);
+    }
+  );
+
+  it("reopens a newly issued child supplement from its frozen selection", () => {
+    const source: Snapshot = {
+      ...snapshot(),
+      displayTaskId: 3,
+      kind: "supplement",
+      originalNumber: "WO-PRJ-7-001",
+    };
+    const rendered = renderToStaticMarkup(
+      React.createElement(WorkOrderDocument, { snapshot: source })
+    );
+    expect(rendered).toContain("Lamp installation");
+    expect(rendered).not.toContain("Lighting");
+    expect(rendered).not.toContain("Lamp testing");
+    const fromMain = renderToStaticMarkup(
+      React.createElement(WorkOrderDocument, { snapshot: source, taskId: 1 })
+    );
+    expect(fromMain).toContain("Lighting");
+    expect(fromMain).not.toContain("Lamp installation");
+  });
+
+  it("keeps an archived historical document intact when no task is selected", () => {
+    const source = snapshot();
+    const rendered = renderToStaticMarkup(
+      React.createElement(WorkOrderDocument, { snapshot: source })
+    );
+    expect(rendered).toContain("Lighting");
+    expect(rendered).toContain("Lamp installation");
+    expect(rendered).toContain("Lamp testing");
+    expect(source.displayTaskId).toBeUndefined();
+  });
+
+  it("reports a missing frozen task instead of displaying another task", () => {
+    const rendered = renderToStaticMarkup(
+      React.createElement(WorkOrderDocument, {
+        snapshot: snapshot(),
+        taskId: 999,
+      })
+    );
+    expect(rendered).toContain('role="alert"');
+    expect(rendered).not.toContain("<iframe");
+    expect(rendered).not.toContain("Lighting");
+  });
+});

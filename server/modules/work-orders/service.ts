@@ -457,6 +457,7 @@ export async function issue(
     const number = await nextWorkOrderNumber(tx, document);
     const issued = {
       ...document,
+      displayTaskId: input.taskId,
       number,
       issuedAt: now.toISOString(),
       tasks: document.tasks.map(task => ({

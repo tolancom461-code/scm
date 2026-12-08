@@ -11,7 +11,10 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ClipboardList, X } from "lucide-react";
-import type { WorkOrderDocument } from "@shared/work-orders";
+import {
+  scopeWorkOrderDocument,
+  type WorkOrderDocument,
+} from "@shared/work-orders";
 import { trpc } from "@/lib/trpc";
 import { localeMeta, type Locale } from "@/lib/i18n";
 import { workOrderText } from "./work-order-copy";
@@ -108,7 +111,15 @@ export function WorkOrderFailure({
   );
 }
 
-function SavedDocument({ id, locale }: { id: number; locale: Locale }) {
+function SavedDocument({
+  id,
+  locale,
+  taskId,
+}: {
+  id: number;
+  locale: Locale;
+  taskId?: number;
+}) {
   const order = trpc.workOrders.get.useQuery({ id }, { retry: false });
   if (order.error)
     return (
@@ -120,16 +131,20 @@ function SavedDocument({ id, locale }: { id: number; locale: Locale }) {
     );
   if (!order.data)
     return <p role="status">{workOrderText(locale)("loading")}</p>;
-  return <PrintableOrder snapshot={order.data} locale={locale} />;
+  return (
+    <PrintableOrder snapshot={order.data} locale={locale} taskId={taskId} />
+  );
 }
 
 export function SavedWorkOrderDialog({
   id,
   locale,
+  taskId,
   onClose,
 }: {
   id: number;
   locale: Locale;
+  taskId?: number;
   onClose: () => void;
 }) {
   return (
@@ -138,7 +153,7 @@ export function SavedWorkOrderDialog({
       title={workOrderText(locale)("workOrder")}
       onClose={onClose}
     >
-      <SavedDocument id={id} locale={locale} />
+      <SavedDocument id={id} locale={locale} taskId={taskId} />
     </OrderPanel>
   );
 }
@@ -189,7 +204,12 @@ function TaskOrderDialog({
   if (!canView) return null;
   if (savedId != null)
     return (
-      <SavedWorkOrderDialog id={savedId} locale={locale} onClose={onClose} />
+      <SavedWorkOrderDialog
+        id={savedId}
+        locale={locale}
+        taskId={taskId}
+        onClose={onClose}
+      />
     );
   return (
     <OrderPanel
@@ -210,6 +230,7 @@ function TaskOrderDialog({
         <DraftOrder
           key={info.fingerprint}
           snapshot={info.document}
+          taskId={taskId}
           selected={
             attachmentChoice?.fingerprint === info.fingerprint
               ? attachmentChoice.ids
@@ -242,6 +263,7 @@ function TaskOrderDialog({
 
 function DraftOrder({
   snapshot,
+  taskId,
   selected,
   onSelection,
   locale,
@@ -252,6 +274,7 @@ function DraftOrder({
   onIssue,
 }: {
   snapshot: WorkOrderDocument;
+  taskId: number;
   selected: number[];
   onSelection: (ids: number[]) => void;
   locale: Locale;
@@ -265,12 +288,13 @@ function DraftOrder({
   const [readyDocument, setReadyDocument] = useState<WorkOrderDocument | null>(
     null
   );
-  const groups = snapshot.tasks.filter(
+  const groups = (scopeWorkOrderDocument(snapshot, taskId)?.tasks ?? []).filter(
     task => !task.previousOrderNumber && task.attachments.length
   );
   const document = useMemo<WorkOrderDocument>(
     () => ({
       ...snapshot,
+      displayTaskId: taskId,
       tasks: snapshot.tasks.map(task => ({
         ...task,
         attachments: task.previousOrderNumber
@@ -278,7 +302,7 @@ function DraftOrder({
           : task.attachments.filter(file => selected.includes(file.id)),
       })),
     }),
-    [selected, snapshot]
+    [selected, snapshot, taskId]
   );
   const onReadyChange = useCallback(
     (ready: boolean) => {

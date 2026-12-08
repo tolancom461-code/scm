@@ -217,6 +217,7 @@ describe("project work order issuance", () => {
     );
     const basicNumber = "WO-PRJ-26-12-0090-001";
     expect((await get(original.id, user)).number).toBe(basicNumber);
+    expect((await get(original.id, user)).displayTaskId).toBe(1);
     f.tasks[1][2] = "Changed after issue";
     expect((await get(original.id, user)).tasks[1].name).toBe("Task 2");
     expect((await preview(target, user)).existingId).toBe(original.id);
@@ -250,6 +251,7 @@ describe("project work order issuance", () => {
       user
     );
     expect((await get(supplemental.id, user)).number).toBe(basicNumber + "-01");
+    expect((await get(supplemental.id, user)).displayTaskId).toBe(5);
     expect((await preview(target, user)).existingId).toBe(supplemental.id);
     expect(f.claims.size).toBe(5);
     expect(f.documents.size).toBe(2);
