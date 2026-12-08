@@ -11,7 +11,12 @@ export const workOrdersRouter = router({
     .input(target)
     .query(({ input, ctx }) => service.preview(input, ctx.access!)),
   issue: requiring("pm.tasks.manage")
-    .input(target.extend({ fingerprint: z.string().regex(/^[0-9a-f]{64}$/) }))
+    .input(
+      target.extend({
+        fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+        selectedAttachmentIds: z.array(id).optional(),
+      })
+    )
     .mutation(({ input, ctx }) => service.issue(input, ctx.access!)),
   get: requiring("pm.view")
     .input(z.object({ id }))

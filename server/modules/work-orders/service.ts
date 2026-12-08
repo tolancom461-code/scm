@@ -151,8 +151,7 @@ async function captureTasks(
   return tasks;
 }
 
-// Recheck document and draft-MR visibility on every read, including reprints.
-async function visibleDocument(
+async function visibleAttachmentIds(
   tx: Transaction,
   a: AccessContext,
   doc: WorkOrderDocument
@@ -165,7 +164,16 @@ async function visibleDocument(
           .from(documents)
           .where(and(inArray(documents.id, ids), documentScope(a)))
       : [];
-  const allowed = new Set(visible.map(f => f.id));
+  return new Set(visible.map(f => f.id));
+}
+
+// Recheck document and draft-MR visibility on every read, including reprints.
+async function visibleDocument(
+  tx: Transaction,
+  a: AccessContext,
+  doc: WorkOrderDocument
+) {
+  const allowed = await visibleAttachmentIds(tx, a, doc);
   return {
     ...doc,
     tasks: doc.tasks.map(t => {
@@ -218,7 +226,6 @@ async function prepare(
       name: projectTasks.name,
       status: taskStatuses.name,
       start: projectTasks.startDate,
-      end: projectTasks.endDate,
       plannedStart: ganttTaskSettings.plannedStartDate,
       plannedEnd: ganttTaskSettings.plannedEndDate,
     })
@@ -233,8 +240,8 @@ async function prepare(
     name: t.name,
     status: t.status,
     sourceStart: t.start,
-    startDate: t.plannedStart ?? t.start,
-    endDate: t.plannedEnd ?? t.end,
+    startDate: t.plannedStart,
+    endDate: t.plannedEnd,
   }));
   const byId = new Map(all.map(t => [t.id, t]));
   const selected = byId.get(target.taskId);
@@ -366,7 +373,7 @@ export async function preview(target: Target, a: AccessContext) {
 }
 
 export async function issue(
-  input: Target & { fingerprint: string },
+  input: Target & { fingerprint: string; selectedAttachmentIds?: number[] },
   a: AccessContext
 ) {
   if (!canAccess(a, "pm.view")) throw new TRPCError({ code: "FORBIDDEN" });
@@ -377,11 +384,43 @@ export async function issue(
       a,
       true
     );
-    if (existingId !== null) return { id: existingId };
-    if (fingerprint !== input.fingerprint) throw new DomainError("CONFLICT");
+    if (existingId === null && fingerprint !== input.fingerprint)
+      throw new DomainError("CONFLICT");
+    const selected = new Set(input.selectedAttachmentIds);
+    const allowed = await visibleAttachmentIds(tx, a, document);
+    if (existingId !== null) {
+      // A parallel issuer may have confirmed a different selection.
+      if (input.selectedAttachmentIds) {
+        const stored = document.tasks.flatMap(t =>
+          t.attachments.map(f => f.id)
+        );
+        if (
+          selected.size !== stored.length ||
+          stored.some(id => !selected.has(id) || !allowed.has(id))
+        )
+          throw new DomainError("CONFLICT");
+      }
+      return { id: existingId };
+    }
+    if (!input.selectedAttachmentIds && allowed.size)
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message:
+          "حدّث الصفحة لاختيار مرفقات الأمر. / Reload to select the order attachments. / منسلکات منتخب کرنے کے لیے صفحہ تازہ کریں۔",
+      });
+    if ([...selected].some(id => !allowed.has(id)))
+      throw new DomainError("INVALID_REFERENCE");
     const now = new Date();
     const number = await allocateDocumentNumber(tx, "WO", now);
-    const issued = { ...document, number, issuedAt: now.toISOString() };
+    const issued = {
+      ...document,
+      number,
+      issuedAt: now.toISOString(),
+      tasks: document.tasks.map(task => ({
+        ...task,
+        attachments: task.attachments.filter(file => selected.has(file.id)),
+      })),
+    };
     const [inserted] = await tx.insert(orders).values({
       number,
       projectId: document.projectId,

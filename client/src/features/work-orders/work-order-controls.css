@@ -34,6 +34,44 @@
 .wo-error {
   color: #862e32;
 }
+.wo-attachments {
+  min-inline-size: 0;
+  margin: 0 0 0.75rem;
+  padding: 0.45rem 0.75rem 0.65rem;
+  background: white;
+  border: 1px solid #bfccdd;
+  border-radius: 0.4rem;
+}
+.wo-attachments legend {
+  padding-inline: 0.25rem;
+  font-weight: 600;
+}
+.wo-attachment-list {
+  display: grid;
+  gap: 0.5rem;
+  max-height: min(14rem, 28dvh);
+  overflow-y: auto;
+}
+.wo-attachment-group {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0.15rem 0;
+  border: 0;
+}
+.wo-attachment-group label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.15rem 0.25rem;
+}
+.wo-attachment-group input[type="checkbox"] {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.wo-attachment-group bdi {
+  overflow-wrap: anywhere;
+}
 .wo-button,
 .wo-primary {
   display: inline-flex;

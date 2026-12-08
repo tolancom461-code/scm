@@ -22,8 +22,8 @@ export interface WorkOrderTask {
   id: number;
   parentId: number | null;
   name: string;
-  startDate: string;
-  endDate: string;
+  startDate: string | null;
+  endDate: string | null;
   status: string;
   previousOrderNumber: string | null;
   requestNumbers: string[];
@@ -44,8 +44,8 @@ export interface WorkOrderDocument {
   projectNumber: string;
   rootTaskId: number;
   rootTaskName: string;
-  startDate: string;
-  endDate: string;
+  startDate: string | null;
+  endDate: string | null;
   tasks: WorkOrderTask[];
   totalCost: number | null;
 }

@@ -15,6 +15,11 @@ const labels = {
   ],
   issuing: ["جارٍ إصدار الأمر…", "Issuing work order…", "آرڈر جاری ہو رہا ہے…"],
   preview: ["معاينة أمر التشغيل", "Work order preview", "ورک آرڈر کا پیش منظر"],
+  chooseAttachments: [
+    "المرفقات التي تريد تضمينها في الأمر (اختياري)",
+    "Attachments to include in this order (optional)",
+    "اس آرڈر میں شامل کرنے کے لیے منسلک فائلیں (اختیاری)",
+  ],
   refresh: ["تحديث المعاينة", "Refresh preview", "پیش منظر تازہ کریں"],
   close: ["إغلاق", "Close", "بند کریں"],
   open: ["فتح الأمر", "Open order", "آرڈر کھولیں"],

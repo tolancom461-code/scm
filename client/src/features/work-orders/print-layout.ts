@@ -13,8 +13,13 @@ const code = (value: string | null) =>
   `<bdi dir="ltr">${escape(value || "—")}</bdi>`;
 const date = (value: string) =>
   code(value.slice(0, 10).split("-").reverse().join("/"));
-const period = (start: string, end: string) =>
-  `<span class="period">${date(start)} إلى ${date(end)}</span>`;
+function period(start: string | null, end: string | null) {
+  if (start && end)
+    return `<span class="period">${date(start)} إلى ${date(end)}</span>`;
+  if (start) return `<span class="period">من ${date(start)}</span>`;
+  if (end) return `<span class="period">حتى ${date(end)}</span>`;
+  return "—";
+}
 const currency = (value: number | null) =>
   code(
     value === null

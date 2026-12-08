@@ -1,14 +1,17 @@
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { ClipboardList, X } from "lucide-react";
+import type { WorkOrderDocument } from "@shared/work-orders";
 import { trpc } from "@/lib/trpc";
 import { localeMeta, type Locale } from "@/lib/i18n";
 import { workOrderText } from "./work-order-copy";
@@ -17,6 +20,7 @@ import "./work-order-controls.css";
 const PrintableOrder = lazy(() =>
   import("./WorkOrderDocument").then(m => ({ default: m.WorkOrderDocument }))
 );
+const emptySelection: number[] = [];
 
 type TaskContext = {
   projectId: number;
@@ -139,16 +143,27 @@ export function SavedWorkOrderDialog({
   );
 }
 
-export function WorkOrderDialog({
+type TaskOrderProps = TaskContext & { onClose: () => void };
+
+export function WorkOrderDialog(props: TaskOrderProps) {
+  return (
+    <TaskOrderDialog key={`${props.projectId}:${props.taskId}`} {...props} />
+  );
+}
+
+function TaskOrderDialog({
   projectId,
   taskId,
   permissions,
   locale,
   onClose,
-}: TaskContext & { onClose: () => void }) {
+}: TaskOrderProps) {
   const t = workOrderText(locale);
   const [issuedId, setIssuedId] = useState<number | null>(null);
-  const [documentReady, setDocumentReady] = useState(false);
+  const [attachmentChoice, setAttachmentChoice] = useState<{
+    fingerprint: string;
+    ids: number[];
+  } | null>(null);
   const canView = permissions.includes("pm.view");
   const canIssue = canView && permissions.includes("pm.tasks.manage");
   const utils = trpc.useUtils();
@@ -192,62 +207,162 @@ export function WorkOrderDialog({
       ) : !info ? (
         <p role="status">{t("loading")}</p>
       ) : (
-        <>
-          <div className="wo-issue-controls">
-            {issue.error && (
-              <p role="alert" className="wo-error">
-                {issue.error.message}
-              </p>
-            )}
-            {canIssue ? (
-              issue.error ? (
-                <button
-                  className="wo-button"
-                  type="button"
-                  disabled={preview.isFetching}
-                  onClick={async () => {
-                    const updated = await preview.refetch();
-                    if (updated.isSuccess) issue.reset();
-                  }}
-                >
-                  {t("refresh")}
-                </button>
-              ) : (
-                <button
-                  className="wo-primary"
-                  type="button"
-                  disabled={
-                    !documentReady || issue.isPending || preview.isFetching
-                  }
-                  onClick={() =>
-                    issue.mutate({
-                      projectId,
-                      taskId,
-                      fingerprint: info.fingerprint,
-                    })
-                  }
-                >
-                  {t(
-                    issue.isPending
-                      ? "issuing"
-                      : info.document.kind === "supplement"
-                        ? "issueSupplement"
-                        : "issue"
-                  )}
-                </button>
-              )
-            ) : (
-              <p>{t("readOnly")}</p>
-            )}
-          </div>
-          <PrintableOrder
-            snapshot={info.document}
-            locale={locale}
-            onReadyChange={setDocumentReady}
-          />
-        </>
+        <DraftOrder
+          key={info.fingerprint}
+          snapshot={info.document}
+          selected={
+            attachmentChoice?.fingerprint === info.fingerprint
+              ? attachmentChoice.ids
+              : emptySelection
+          }
+          onSelection={ids =>
+            setAttachmentChoice({ fingerprint: info.fingerprint, ids })
+          }
+          locale={locale}
+          canIssue={canIssue}
+          busy={issue.isPending}
+          error={issue.error?.message}
+          onRefresh={async () => {
+            const updated = await preview.refetch();
+            if (updated.isSuccess) issue.reset();
+          }}
+          onIssue={selectedAttachmentIds =>
+            issue.mutate({
+              projectId,
+              taskId,
+              fingerprint: info.fingerprint,
+              selectedAttachmentIds,
+            })
+          }
+        />
       )}
     </OrderPanel>
+  );
+}
+
+function DraftOrder({
+  snapshot,
+  selected,
+  onSelection,
+  locale,
+  canIssue,
+  busy,
+  error,
+  onRefresh,
+  onIssue,
+}: {
+  snapshot: WorkOrderDocument;
+  selected: number[];
+  onSelection: (ids: number[]) => void;
+  locale: Locale;
+  canIssue: boolean;
+  busy: boolean;
+  error?: string;
+  onRefresh: () => void;
+  onIssue: (selectedAttachmentIds: number[]) => void;
+}) {
+  const t = workOrderText(locale);
+  const [readyDocument, setReadyDocument] = useState<WorkOrderDocument | null>(
+    null
+  );
+  const groups = snapshot.tasks.filter(
+    task => !task.previousOrderNumber && task.attachments.length
+  );
+  const document = useMemo<WorkOrderDocument>(
+    () => ({
+      ...snapshot,
+      tasks: snapshot.tasks.map(task => ({
+        ...task,
+        attachments: task.previousOrderNumber
+          ? []
+          : task.attachments.filter(file => selected.includes(file.id)),
+      })),
+    }),
+    [selected, snapshot]
+  );
+  const onReadyChange = useCallback(
+    (ready: boolean) => {
+      setReadyDocument(previous =>
+        ready ? document : previous === document ? null : previous
+      );
+    },
+    [document]
+  );
+
+  return (
+    <>
+      {groups.length > 0 && (
+        <fieldset className="wo-attachments" disabled={busy}>
+          <legend>{t("chooseAttachments")}</legend>
+          <div className="wo-attachment-list">
+            {groups.map(task => (
+              <fieldset key={task.id} className="wo-attachment-group">
+                <legend>{task.name}</legend>
+                {task.attachments.map(file => (
+                  <label key={file.id}>
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(file.id)}
+                      onChange={event => {
+                        const checked = event.currentTarget.checked;
+                        onSelection(
+                          checked
+                            ? [...selected, file.id]
+                            : selected.filter(id => id !== file.id)
+                        );
+                      }}
+                    />
+                    <bdi>{file.fileName}</bdi>
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <div className="wo-issue-controls">
+        {error && (
+          <p role="alert" className="wo-error">
+            {error}
+          </p>
+        )}
+        {canIssue ? (
+          error ? (
+            <button className="wo-button" type="button" onClick={onRefresh}>
+              {t("refresh")}
+            </button>
+          ) : (
+            <button
+              className="wo-primary"
+              type="button"
+              disabled={readyDocument !== document || busy}
+              onClick={() =>
+                onIssue(
+                  document.tasks.flatMap(task =>
+                    task.attachments.map(file => file.id)
+                  )
+                )
+              }
+            >
+              {t(
+                busy
+                  ? "issuing"
+                  : snapshot.kind === "supplement"
+                    ? "issueSupplement"
+                    : "issue"
+              )}
+            </button>
+          )
+        ) : (
+          <p>{t("readOnly")}</p>
+        )}
+      </div>
+      <PrintableOrder
+        snapshot={document}
+        locale={locale}
+        onReadyChange={onReadyChange}
+      />
+    </>
   );
 }
 

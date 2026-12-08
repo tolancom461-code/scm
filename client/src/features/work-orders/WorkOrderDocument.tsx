@@ -15,7 +15,10 @@ export function WorkOrderDocument({
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState<Document | null>(null);
-  const [prepared, setPrepared] = useState<Document | null>(null);
+  const [prepared, setPrepared] = useState<{
+    document: Document;
+    snapshot: Snapshot;
+  } | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const markup = useMemo(() => workOrderMarkup(snapshot), [snapshot]);
@@ -32,7 +35,9 @@ export function WorkOrderDocument({
       signalController.signal.throwIfAborted();
       paginateMaterials(loaded, snapshot);
       await appendAttachments(loaded, snapshot, signalController.signal, urls);
-      if (!signalController.signal.aborted) setPrepared(loaded);
+      if (!signalController.signal.aborted) {
+        setPrepared({ document: loaded, snapshot });
+      }
     })().catch((e: unknown) => {
       if (!signalController.signal.aborted)
         setError(
@@ -48,8 +53,9 @@ export function WorkOrderDocument({
   }, [loaded, snapshot, retry]);
   const ready =
     !!prepared &&
-    prepared === loaded &&
-    prepared === frame.current?.contentDocument;
+    prepared.snapshot === snapshot &&
+    prepared.document === loaded &&
+    prepared.document === frame.current?.contentDocument;
   useEffect(() => {
     onReadyChange?.(ready);
     return () => onReadyChange?.(false);
@@ -97,6 +103,7 @@ export function WorkOrderDocument({
         )
       )}
       <iframe
+        key={markup}
         ref={frame}
         title={t(
           "معاينة أمر التشغيل",
@@ -112,7 +119,11 @@ export function WorkOrderDocument({
           borderRadius: 6,
         }}
         srcDoc={markup}
-        onLoad={event => setLoaded(event.currentTarget.contentDocument)}
+        onLoad={event => {
+          const iframe = event.currentTarget;
+          iframe.contentWindow?.scrollTo({ top: 0 });
+          setLoaded(iframe.contentDocument);
+        }}
       />
     </section>
   );
