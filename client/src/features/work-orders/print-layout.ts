@@ -43,6 +43,29 @@ function requestLabel(task: WorkOrderTask, number: string) {
   return code(number) + (label ? ` <small>(${label})</small>` : "");
 }
 
+function numberedTasks(order: WorkOrderDocument) {
+  const remaining = new Map(order.tasks.map(task => [task.id, task]));
+  const children = new Map<number | null, WorkOrderTask[]>();
+  for (const task of order.tasks) {
+    const siblings = children.get(task.parentId) ?? [];
+    siblings.push(task);
+    children.set(task.parentId, siblings);
+  }
+  const rows: { task: WorkOrderTask; number: string }[] = [];
+  function append(task: WorkOrderTask, number: string) {
+    if (!remaining.delete(task.id)) return;
+    rows.push({ task, number });
+    (children.get(task.id) ?? []).forEach((child, index) =>
+      append(child, `${number}.${index + 1}`)
+    );
+  }
+  let mainNumber = 0;
+  const main = remaining.get(order.rootTaskId);
+  if (main) append(main, String(++mainNumber));
+  for (const task of remaining.values()) append(task, String(++mainNumber));
+  return rows;
+}
+
 export function workOrderMarkup(order: WorkOrderDocument) {
   const isSupplement = order.kind === "supplement";
   const title = isSupplement ? "أمر تشغيل تكميلي" : "أمر تشغيل";
@@ -51,26 +74,14 @@ export function workOrderMarkup(order: WorkOrderDocument) {
     order.tasks.find(task => task.id === order.displayTaskId)?.parentId != null
       ? "المهمة"
       : "المهمة الرئيسية";
-  const rows = order.tasks
-    .filter(
-      task =>
-        order.displayTaskId != null ||
-        task.id !== order.rootTaskId ||
-        order.tasks.length === 1 ||
-        task.requestNumbers.length > 0 ||
-        task.materials.length > 0
-    )
-    .map((task, index) => {
-      const taskNumber =
-        order.displayTaskId != null && index > 0
-          ? `1.${index}`
-          : String(index + 1);
+  const rows = numberedTasks(order)
+    .map(({ task, number }) => {
       const badge = task.previousOrderNumber
         ? '<small class="old">✓ سبق إصدارها</small>'
         : isSupplement
           ? '<small class="new">جديدة</small>'
           : "";
-      return `<tr><td>${code(taskNumber)} ـ ${escape(task.name)} ${badge}</td>
+      return `<tr><td>${code(number)} ـ ${escape(task.name)} ${badge}</td>
       <td>${period(task.startDate, task.endDate)}</td>
       <td>${task.requestNumbers.map(n => requestLabel(task, n)).join("<br>") || "—"}</td></tr>`;
     })

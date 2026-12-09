@@ -138,8 +138,9 @@ describe("work order preview and print use the selected task", () => {
     expect(fromMain).not.toContain("Lamp installation");
   });
 
-  it("keeps an archived historical document intact when no task is selected", () => {
+  it("uses hierarchical numbers for every frozen task in a historical archive", () => {
     const source = snapshot();
+    const original = structuredClone(source);
     const rendered = renderToStaticMarkup(
       React.createElement(WorkOrderDocument, { snapshot: source })
     );
@@ -148,9 +149,43 @@ describe("work order preview and print use the selected task", () => {
     expect(rendered).toContain("Lamp testing");
     expect(source.displayTaskId).toBeUndefined();
     const markup = workOrderMarkup(source);
-    expect(markup).toContain('<td><bdi dir="ltr">1</bdi> ـ Lighting');
-    expect(markup).toContain('<td><bdi dir="ltr">2</bdi> ـ Lamp installation');
-    expect(markup).not.toContain('<bdi dir="ltr">1.1</bdi>');
+    expect(markup).toContain('<td><bdi dir="ltr">1</bdi> ـ Electrical');
+    expect(markup).toContain('<td><bdi dir="ltr">1.1</bdi> ـ Lighting');
+    expect(markup).toContain(
+      '<td><bdi dir="ltr">1.1.1</bdi> ـ Lamp installation'
+    );
+    expect(markup).toContain('<td><bdi dir="ltr">1.1.1.1</bdi> ـ Lamp testing');
+    expect(markup).toContain('<td><bdi dir="ltr">1.2</bdi> ـ Cabling');
+    expect(rendered).toContain("&gt;1.1.1&lt;/bdi&gt; ـ Lamp installation");
+    expect(scopedAttachments(source).map(row => row.file.id)).toEqual([
+      101, 102, 103, 104, 105,
+    ]);
+    expect(source).toEqual(original);
+  });
+
+  it("keeps the newly added deep task and comparison rows in a historical supplement", () => {
+    const source = snapshot();
+    source.kind = "supplement";
+    source.originalNumber = "WO-ORIGINAL";
+    source.tasks[0].previousOrderNumber = "WO-ORIGINAL";
+    source.tasks[1].previousOrderNumber = "WO-ORIGINAL";
+    const main = source.tasks.shift()!;
+    source.tasks.push(main);
+    const original = structuredClone(source);
+    const markup = workOrderMarkup(source);
+    expect(markup).toContain('<td><bdi dir="ltr">1</bdi> ـ Electrical');
+    expect(markup).toContain('<td><bdi dir="ltr">1.1</bdi> ـ Lighting');
+    expect(markup).toContain(
+      '<td><bdi dir="ltr">1.1.1</bdi> ـ Lamp installation'
+    );
+    expect(markup.indexOf("ـ Electrical")).toBeLessThan(
+      markup.indexOf("ـ Lighting")
+    );
+    expect(markup.indexOf("ـ Lighting")).toBeLessThan(
+      markup.indexOf("ـ Lamp installation")
+    );
+    expect(markup).toContain("WO-ORIGINAL");
+    expect(source).toEqual(original);
   });
 
   it("numbers the main task first even when a child was issued before it", () => {
