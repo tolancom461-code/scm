@@ -60,9 +60,10 @@ export function scopeWorkOrderDocument(
   if (!selected) return null;
   const tasks =
     selected.parentId === null
-      ? document.tasks.filter(
-          task => task.id === selected.id || task.parentId === selected.id
-        )
+      ? [
+          selected,
+          ...document.tasks.filter(task => task.parentId === selected.id),
+        ]
       : [selected];
   const currentTasks = tasks.filter(task => !task.previousOrderNumber);
   const totalCost =

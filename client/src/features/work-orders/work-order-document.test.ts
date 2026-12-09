@@ -68,7 +68,9 @@ describe("work order preview and print use the selected task", () => {
     const source = snapshot();
     const scoped = scopeWorkOrderDocument(source, 1)!;
     const markup = workOrderMarkup(scoped);
-    expect(markup).toContain("<td>1 ـ Electrical");
+    expect(markup).toContain('<td><bdi dir="ltr">1</bdi> ـ Electrical');
+    expect(markup).toContain('<td><bdi dir="ltr">1.1</bdi> ـ Lighting');
+    expect(markup).toContain('<td><bdi dir="ltr">1.2</bdi> ـ Cabling');
     expect(markup).toContain("<h2>المهمة الرئيسية · Electrical</h2>");
     expect(markup).toContain("Lighting");
     expect(markup).toContain("Cabling");
@@ -99,6 +101,9 @@ describe("work order preview and print use the selected task", () => {
         })
       );
       expect(rendered).toContain(name);
+      expect(
+        workOrderMarkup(scopeWorkOrderDocument(source, Number(taskId))!)
+      ).toContain('<td><bdi dir="ltr">1</bdi> ـ ' + name);
       expect(
         workOrderMarkup(scopeWorkOrderDocument(source, Number(taskId))!)
       ).toContain("<h2>المهمة · " + name + "</h2>");
@@ -142,6 +147,27 @@ describe("work order preview and print use the selected task", () => {
     expect(rendered).toContain("Lamp installation");
     expect(rendered).toContain("Lamp testing");
     expect(source.displayTaskId).toBeUndefined();
+    const markup = workOrderMarkup(source);
+    expect(markup).toContain('<td><bdi dir="ltr">1</bdi> ـ Lighting');
+    expect(markup).toContain('<td><bdi dir="ltr">2</bdi> ـ Lamp installation');
+    expect(markup).not.toContain('<bdi dir="ltr">1.1</bdi>');
+  });
+
+  it("numbers the main task first even when a child was issued before it", () => {
+    const source = snapshot();
+    const main = source.tasks.shift()!;
+    source.tasks[0].previousOrderNumber = "WO-PRJ-7-000";
+    source.tasks.push(main);
+    const scoped = scopeWorkOrderDocument(source, 1)!;
+    const markup = workOrderMarkup(scoped);
+    expect(scoped.tasks.map(row => row.id)).toEqual([1, 2, 5]);
+    expect(markup).toContain('<td><bdi dir="ltr">1</bdi> ـ Electrical');
+    expect(markup).toContain('<td><bdi dir="ltr">1.1</bdi> ـ Lighting');
+    expect(markup).toContain('<td><bdi dir="ltr">1.2</bdi> ـ Cabling');
+    expect(markup.indexOf("ـ Electrical")).toBeLessThan(
+      markup.indexOf("ـ Lighting")
+    );
+    expect(source.tasks[source.tasks.length - 1]).toBe(main);
   });
 
   it("reports a missing frozen task instead of displaying another task", () => {

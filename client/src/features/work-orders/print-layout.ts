@@ -61,12 +61,16 @@ export function workOrderMarkup(order: WorkOrderDocument) {
         task.materials.length > 0
     )
     .map((task, index) => {
+      const taskNumber =
+        order.displayTaskId != null && index > 0
+          ? `1.${index}`
+          : String(index + 1);
       const badge = task.previousOrderNumber
         ? '<small class="old">✓ سبق إصدارها</small>'
         : isSupplement
           ? '<small class="new">جديدة</small>'
           : "";
-      return `<tr><td>${index + 1} ـ ${escape(task.name)} ${badge}</td>
+      return `<tr><td>${code(taskNumber)} ـ ${escape(task.name)} ${badge}</td>
       <td>${period(task.startDate, task.endDate)}</td>
       <td>${task.requestNumbers.map(n => requestLabel(task, n)).join("<br>") || "—"}</td></tr>`;
     })
