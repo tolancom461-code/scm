@@ -34,6 +34,59 @@
 .wo-error {
   color: #862e32;
 }
+.wo-main-tasks {
+  min-inline-size: 0;
+  margin-block: 0 0.75rem;
+  margin-inline: 0;
+  padding: 0.35rem 0.65rem 0.5rem;
+  background: white;
+  border: 1px solid #bfccdd;
+  border-radius: 0.4rem;
+}
+.wo-main-tasks legend {
+  padding-inline: 0.25rem;
+  font-weight: 600;
+}
+.wo-selection-hint {
+  margin-block: 0.15rem 0.35rem;
+  font-size: 0.82rem;
+}
+.wo-main-task-list {
+  display: grid;
+  max-block-size: min(11rem, 24dvh);
+  overflow-y: auto;
+}
+.wo-main-task-choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.45rem;
+  padding-block: 0.25rem;
+  padding-inline: 0.2rem;
+  border-block-end: 1px solid #e7edf4;
+  font-size: 0.9rem;
+}
+.wo-main-task-choice:last-child {
+  border-block-end: 0;
+}
+.wo-main-task-choice input {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+}
+.wo-main-task-choice span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.wo-main-task-choice small {
+  margin-inline-start: auto;
+  color: #4d667f;
+  font-size: 0.75rem;
+}
+.wo-main-task-choice:has(input:disabled) {
+  color: #65788a;
+}
 .wo-attachments {
   min-inline-size: 0;
   margin: 0 0 0.75rem;

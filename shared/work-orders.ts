@@ -44,6 +44,8 @@ export interface WorkOrderDocument {
   projectNumber: string;
   rootTaskId: number;
   displayTaskId?: number;
+  displayTaskIds?: number[];
+  issuanceFingerprint?: string;
   rootTaskName: string;
   startDate: string | null;
   endDate: string | null;
@@ -54,17 +56,27 @@ export interface WorkOrderDocument {
 // Project the frozen snapshot for display without changing its issuance scope.
 export function scopeWorkOrderDocument(
   document: WorkOrderDocument,
-  taskId = document.displayTaskId ?? document.rootTaskId
+  taskId: number | readonly number[] = document.displayTaskIds ??
+    document.displayTaskId ??
+    document.rootTaskId
 ): WorkOrderDocument | null {
-  const selected = document.tasks.find(task => task.id === taskId);
-  if (!selected) return null;
-  const tasks =
-    selected.parentId === null
-      ? [
-          selected,
-          ...document.tasks.filter(task => task.parentId === selected.id),
-        ]
-      : [selected];
+  const taskIds = typeof taskId === "number" ? [taskId] : [...taskId];
+  if (!taskIds.length || new Set(taskIds).size !== taskIds.length) return null;
+  const selected = taskIds.map(id =>
+    document.tasks.find(task => task.id === id)
+  );
+  if (
+    selected.some(task => !task) ||
+    (selected.length > 1 && selected.some(task => task?.parentId !== null))
+  )
+    return null;
+  const roots = selected as WorkOrderTask[];
+  const first = roots[0];
+  const tasks = roots.flatMap(task =>
+    task.parentId === null
+      ? [task, ...document.tasks.filter(child => child.parentId === task.id)]
+      : [task]
+  );
   const currentTasks = tasks.filter(task => !task.previousOrderNumber);
   const totalCost =
     document.totalCost !== null &&
@@ -73,11 +85,19 @@ export function scopeWorkOrderDocument(
       : null;
   return {
     ...document,
-    displayTaskId: selected.id,
-    rootTaskId: selected.id,
-    rootTaskName: selected.name,
-    startDate: selected.startDate,
-    endDate: selected.endDate,
+    displayTaskId: first.id,
+    displayTaskIds: taskIds,
+    rootTaskId: first.id,
+    rootTaskName: roots.map(task => task.name).join(" / "),
+    startDate: roots.every(task => task.startDate !== null)
+      ? roots.map(task => task.startDate!).sort()[0]
+      : null,
+    endDate: roots.every(task => task.endDate !== null)
+      ? roots
+          .map(task => task.endDate!)
+          .sort()
+          .at(-1)!
+      : null,
     tasks,
     totalCost,
   };

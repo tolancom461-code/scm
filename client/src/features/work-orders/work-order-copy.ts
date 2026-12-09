@@ -15,6 +15,26 @@ const labels = {
   ],
   issuing: ["جارٍ إصدار الأمر…", "Issuing work order…", "آرڈر جاری ہو رہا ہے…"],
   preview: ["معاينة أمر التشغيل", "Work order preview", "ورک آرڈر کا پیش منظر"],
+  chooseMainTasks: [
+    "المهام الرئيسية المشمولة في الأمر",
+    "Main tasks included in this order",
+    "اس آرڈر میں شامل مرکزی کام",
+  ],
+  mainTasksHint: [
+    "تُضمَّن المهام الفرعية المباشرة لكل مهمة رئيسية محددة.",
+    "Each selected main task includes its direct subtasks.",
+    "ہر منتخب مرکزی کام کے براہ راست ذیلی کام شامل ہوں گے۔",
+  ],
+  chooseAtLeastOneTask: [
+    "حدد مهمة رئيسية واحدة على الأقل.",
+    "Select at least one main task.",
+    "کم از کم ایک مرکزی کام منتخب کریں۔",
+  ],
+  differentOriginals: [
+    "لا يمكن جمع مهام من أوامر أصلية مختلفة. ألغِ التحديد الحالي لاختيار أمر أصلي آخر.",
+    "Tasks from different original orders cannot be combined. Clear the current selection to choose another original order.",
+    "مختلف اصل آرڈرز کے کام ایک ساتھ شامل نہیں ہو سکتے۔ دوسرا اصل آرڈر چننے کے لیے موجودہ انتخاب ہٹائیں۔",
+  ],
   chooseAttachments: [
     "المرفقات التي تريد تضمينها في الأمر (اختياري)",
     "Attachments to include in this order (optional)",

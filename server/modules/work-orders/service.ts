@@ -38,7 +38,7 @@ import {
 } from "../../core/policy";
 import { displayItems, itemsFor } from "../material-requisitions/service";
 
-type Target = { projectId: number; taskId: number };
+type Target = { projectId: number; taskId: number; taskIds?: number[] };
 type TaskRow = Pick<
   WorkOrderTask,
   "id" | "parentId" | "name" | "status" | "startDate" | "endDate"
@@ -245,6 +245,18 @@ async function prepare(
   const byId = new Map(all.map(t => [t.id, t]));
   const selected = byId.get(target.taskId);
   if (!selected) throw new DomainError("NOT_FOUND");
+  const requestedIds = target.taskIds;
+  if (
+    requestedIds &&
+    (!requestedIds.length ||
+      new Set(requestedIds).size !== requestedIds.length ||
+      requestedIds.some(id => byId.get(id)?.parentId !== null))
+  )
+    throw new DomainError("INVALID_REFERENCE");
+  // The project's existing task order is also the stable order of selected roots.
+  const selectedRoots = requestedIds
+    ? all.filter(task => requestedIds.includes(task.id))
+    : [selected];
   const coverage = await tx
     .select({
       taskId: claims.taskId,
@@ -269,33 +281,104 @@ async function prepare(
     }
     return null;
   }
+  const taskChoices = all
+    .filter(task => task.parentId === null)
+    .map(task => ({
+      id: task.id,
+      name: task.name,
+      originalNumber: familyOf(task),
+    }));
+  const families = new Set(
+    selectedRoots.flatMap(task => {
+      const family = familyOf(task);
+      return family ? [family] : [];
+    })
+  );
+  if (families.size > 1)
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message:
+        "المهام المختارة مرتبطة بأوامر عمل أساسية مختلفة؛ اختر مهام من أمر أساسي واحد مع المهام غير المصدرة. / The selected tasks belong to different base work orders. Select tasks from one base order together with unissued tasks. / منتخب کام مختلف بنیادی ورک آرڈرز سے منسلک ہیں۔ ایک بنیادی آرڈر کے کاموں کے ساتھ غیر جاری شدہ کام منتخب کریں۔",
+    });
   // A separately issued child branch owns its additions, even when opened from its parent.
-  const originalNumber = familyOf(selected);
-  const within = branch(selected, all);
+  // Entirely fresh roots may join the selected family's supplement without moving old claims.
+  const originalNumber = families.values().next().value ?? null;
+  const within = selectedRoots.flatMap(root => branch(root, all));
+  const withinIds = new Set(within.map(task => task.id));
   const fresh = within.filter(
-    t => !covered.has(t.id) && familyOf(t) === originalNumber
+    t =>
+      !covered.has(t.id) &&
+      (familyOf(t) === originalNumber ||
+        (requestedIds !== undefined && familyOf(t) === null))
   );
   const previous = within.flatMap(t => {
     const claim = covered.get(t.id);
     if (
       !claim ||
-      (originalNumber && (claim.original ?? claim.number) !== originalNumber)
+      (!requestedIds &&
+        originalNumber &&
+        (claim.original ?? claim.number) !== originalNumber)
     )
       return [];
     return [claim];
   });
   if (!fresh.length) {
-    const existingId = Math.max(...previous.map(c => c.orderId));
-    const [order] = await tx
-      .select({ snapshot: orders.snapshot })
-      .from(orders)
-      .where(eq(orders.id, existingId));
-    return {
-      document: order.snapshot,
-      existingId,
-      fingerprint: payloadHash(order.snapshot),
-      fresh,
-    };
+    const candidateIds = [
+      ...new Set(
+        previous
+          .filter(
+            claim =>
+              !originalNumber ||
+              (claim.original ?? claim.number) === originalNumber
+          )
+          .map(claim => claim.orderId)
+      ),
+    ].sort((left, right) => right - left);
+    let existing: { id: number; snapshot: WorkOrderDocument } | undefined;
+    if (!requestedIds && candidateIds.length) {
+      const existingId = candidateIds[0];
+      const [order] = await tx
+        .select({ snapshot: orders.snapshot })
+        .from(orders)
+        .where(eq(orders.id, existingId));
+      if (order) existing = { id: existingId, snapshot: order.snapshot };
+    } else {
+      for (
+        let index = 0;
+        index < candidateIds.length && !existing;
+        index += 50
+      ) {
+        const candidates = await tx
+          .select({ id: orders.id, snapshot: orders.snapshot })
+          .from(orders)
+          .where(
+            and(
+              eq(orders.projectId, project.id),
+              inArray(orders.id, candidateIds.slice(index, index + 50))
+            )
+          )
+          .orderBy(desc(orders.id));
+        existing = candidates.find(order =>
+          selectedRoots.every(root =>
+            order.snapshot.tasks.some(task => task.id === root.id)
+          )
+        );
+      }
+    }
+    if (existing) {
+      return {
+        document: existing.snapshot,
+        existingId: existing.id,
+        fingerprint: payloadHash(existing.snapshot),
+        fresh,
+        taskChoices,
+      };
+    }
+    throw new TRPCError({
+      code: "CONFLICT",
+      message:
+        "لا يوجد أمر عمل محفوظ يجمع جميع المهام المختارة؛ أعد فتح أمر العمل لكل مجموعة مهام. / No saved work order contains all selected tasks. Reopen the existing order for each task group. / تمام منتخب کاموں پر مشتمل محفوظ ورک آرڈر موجود نہیں۔ ہر کام کے گروپ کا موجودہ آرڈر دوبارہ کھولیں۔",
+    });
   }
   const priorNumbers = new Set(previous.map(c => c.number));
   const prior =
@@ -323,8 +406,8 @@ async function prepare(
           .orderBy(asc(orders.id))
       : [];
   const original = prior.find(p => p.number === originalNumber)?.snapshot;
-  const rootId = original?.rootTaskId ?? selected.id;
-  const root = byId.get(rootId) ?? selected;
+  const rootId = original?.rootTaskId ?? selectedRoots[0].id;
+  const root = byId.get(rootId) ?? selectedRoots[0];
   const captured = await captureTasks(tx, project.id, fresh);
   const comparison = new Map<number, WorkOrderTask>();
   for (const issuance of prior) {
@@ -334,7 +417,14 @@ async function prepare(
         covered.get(task.id)?.number !== issuance.number
       )
         continue;
-      if (!originalNumber && !within.some(t => t.id === task.id)) continue;
+      if (
+        (!originalNumber ||
+          (requestedIds &&
+            (covered.get(task.id)?.original ?? covered.get(task.id)?.number) !==
+              originalNumber)) &&
+        !withinIds.has(task.id)
+      )
+        continue;
       comparison.set(task.id, {
         ...task,
         previousOrderNumber: issuance.number,
@@ -355,6 +445,11 @@ async function prepare(
     projectName: project.name,
     projectNumber: project.number,
     rootTaskId: rootId,
+    ...(requestedIds
+      ? selectedRoots.length > 1
+        ? { displayTaskIds: selectedRoots.map(task => task.id) }
+        : { displayTaskId: selectedRoots[0].id }
+      : {}),
     rootTaskName: root.name,
     startDate: root.startDate,
     endDate: root.endDate,
@@ -366,12 +461,13 @@ async function prepare(
     existingId: null,
     fingerprint: payloadHash(document),
     fresh,
+    taskChoices,
   };
 }
 
 export async function preview(target: Target, a: AccessContext) {
   return (await database()).transaction(async tx => {
-    const { document, existingId, fingerprint } = await prepare(
+    const { document, existingId, fingerprint, taskChoices } = await prepare(
       tx,
       target,
       a,
@@ -381,6 +477,7 @@ export async function preview(target: Target, a: AccessContext) {
       document: await visibleDocument(tx, a, document),
       existingId,
       fingerprint,
+      taskChoices,
     };
   });
 }
@@ -432,6 +529,12 @@ export async function issue(
     const selected = new Set(input.selectedAttachmentIds);
     const allowed = await visibleAttachmentIds(tx, a, document);
     if (existingId !== null) {
+      if (
+        input.taskIds &&
+        document.issuanceFingerprint !== input.fingerprint &&
+        fingerprint !== input.fingerprint
+      )
+        throw new DomainError("CONFLICT");
       // A parallel issuer may have confirmed a different selection.
       if (input.selectedAttachmentIds) {
         const stored = document.tasks.flatMap(t =>
@@ -457,7 +560,9 @@ export async function issue(
     const number = await nextWorkOrderNumber(tx, document);
     const issued = {
       ...document,
-      displayTaskId: input.taskId,
+      displayTaskId:
+        document.displayTaskIds?.[0] ?? document.displayTaskId ?? input.taskId,
+      ...(input.taskIds ? { issuanceFingerprint: fingerprint } : {}),
       number,
       issuedAt: now.toISOString(),
       tasks: document.tasks.map(task => ({

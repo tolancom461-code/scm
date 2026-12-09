@@ -11,11 +11,13 @@ export function WorkOrderDocument({
   snapshot,
   locale = "ar",
   taskId,
+  taskIds,
   onReadyChange,
 }: {
   snapshot: Snapshot;
   locale?: Locale;
   taskId?: number;
+  taskIds?: number[];
   onReadyChange?: (ready: boolean) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -28,10 +30,13 @@ export function WorkOrderDocument({
   const [retry, setRetry] = useState(0);
   const displaySnapshot = useMemo(
     () =>
-      taskId != null || snapshot.displayTaskId != null
-        ? scopeWorkOrderDocument(snapshot, taskId)
+      taskIds != null ||
+      taskId != null ||
+      snapshot.displayTaskIds != null ||
+      snapshot.displayTaskId != null
+        ? scopeWorkOrderDocument(snapshot, taskIds ?? taskId)
         : snapshot,
-    [snapshot, taskId]
+    [snapshot, taskId, taskIds]
   );
   const markup = useMemo(
     () => (displaySnapshot ? workOrderMarkup(displaySnapshot) : ""),

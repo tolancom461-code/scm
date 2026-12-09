@@ -25,6 +25,80 @@ const PrintableOrder = lazy(() =>
 );
 const emptySelection: number[] = [];
 
+type MainTaskChoice = {
+  id: number;
+  name: string;
+  originalNumber: string | null;
+};
+
+export function MainTaskSelection({
+  choices,
+  selected,
+  locale,
+  busy,
+  onSelection,
+}: {
+  choices: MainTaskChoice[];
+  selected: number[];
+  locale: Locale;
+  busy: boolean;
+  onSelection: (ids: number[]) => void;
+}) {
+  const t = workOrderText(locale);
+  const originalNumber = choices.find(
+    choice => selected.includes(choice.id) && choice.originalNumber
+  )?.originalNumber;
+  const incompatible = (choice: MainTaskChoice) =>
+    Boolean(
+      originalNumber &&
+        choice.originalNumber &&
+        choice.originalNumber !== originalNumber
+    );
+  return (
+    <fieldset className="wo-main-tasks" disabled={busy}>
+      <legend>{t("chooseMainTasks")}</legend>
+      <p className="wo-selection-hint">{t("mainTasksHint")}</p>
+      <div className="wo-main-task-list">
+        {choices.map(choice => (
+          <label key={choice.id} className="wo-main-task-choice">
+            <input
+              type="checkbox"
+              checked={selected.includes(choice.id)}
+              disabled={incompatible(choice)}
+              onChange={event => {
+                const checked = event.currentTarget.checked;
+                onSelection(
+                  choices
+                    .filter(item =>
+                      item.id === choice.id
+                        ? checked
+                        : selected.includes(item.id)
+                    )
+                    .map(item => item.id)
+                );
+              }}
+            />
+            <span>{choice.name}</span>
+            {choice.originalNumber && (
+              <small>
+                {t("originalNumber")} <bdi>{choice.originalNumber}</bdi>
+              </small>
+            )}
+          </label>
+        ))}
+      </div>
+      {choices.some(incompatible) && (
+        <p className="wo-selection-hint">{t("differentOriginals")}</p>
+      )}
+      {!selected.length && (
+        <p role="alert" className="wo-error wo-selection-hint">
+          {t("chooseAtLeastOneTask")}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 type TaskContext = {
   projectId: number;
   taskId: number;
@@ -115,10 +189,12 @@ function SavedDocument({
   id,
   locale,
   taskId,
+  taskIds,
 }: {
   id: number;
   locale: Locale;
   taskId?: number;
+  taskIds?: number[];
 }) {
   const order = trpc.workOrders.get.useQuery({ id }, { retry: false });
   if (order.error)
@@ -132,7 +208,12 @@ function SavedDocument({
   if (!order.data)
     return <p role="status">{workOrderText(locale)("loading")}</p>;
   return (
-    <PrintableOrder snapshot={order.data} locale={locale} taskId={taskId} />
+    <PrintableOrder
+      snapshot={order.data}
+      locale={locale}
+      taskId={taskId}
+      taskIds={taskIds}
+    />
   );
 }
 
@@ -140,11 +221,13 @@ export function SavedWorkOrderDialog({
   id,
   locale,
   taskId,
+  taskIds,
   onClose,
 }: {
   id: number;
   locale: Locale;
   taskId?: number;
+  taskIds?: number[];
   onClose: () => void;
 }) {
   return (
@@ -153,7 +236,12 @@ export function SavedWorkOrderDialog({
       title={workOrderText(locale)("workOrder")}
       onClose={onClose}
     >
-      <SavedDocument id={id} locale={locale} taskId={taskId} />
+      <SavedDocument
+        id={id}
+        locale={locale}
+        taskId={taskId}
+        taskIds={taskIds}
+      />
     </OrderPanel>
   );
 }
@@ -175,6 +263,12 @@ function TaskOrderDialog({
 }: TaskOrderProps) {
   const t = workOrderText(locale);
   const [issuedId, setIssuedId] = useState<number | null>(null);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<number[] | null>(null);
+  const [knownTaskChoices, setKnownTaskChoices] = useState<MainTaskChoice[]>(
+    []
+  );
+  const issueInFlight = useRef(false);
+  const selectionRevision = useRef(0);
   const [attachmentChoice, setAttachmentChoice] = useState<{
     fingerprint: string;
     ids: number[];
@@ -183,9 +277,13 @@ function TaskOrderDialog({
   const canIssue = canView && permissions.includes("pm.tasks.manage");
   const utils = trpc.useUtils();
   const preview = trpc.workOrders.preview.useQuery(
-    { projectId, taskId },
     {
-      enabled: canView && issuedId === null,
+      projectId,
+      taskId,
+      ...(selectedTaskIds === null ? {} : { taskIds: selectedTaskIds }),
+    },
+    {
+      enabled: canView && issuedId === null && selectedTaskIds?.length !== 0,
       refetchOnWindowFocus: false,
       retry: false,
       staleTime: 0,
@@ -198,27 +296,55 @@ function TaskOrderDialog({
       void utils.workOrders.list.invalidate();
       void utils.workOrders.preview.invalidate();
     },
+    onSettled() {
+      issueInFlight.current = false;
+    },
   });
+  useEffect(() => {
+    if (preview.data?.taskChoices)
+      setKnownTaskChoices(preview.data.taskChoices);
+  }, [preview.data]);
+  const taskChoices = preview.data?.taskChoices ?? knownTaskChoices;
+  const selectingMainTasks = taskChoices.some(choice => choice.id === taskId);
+  const selected = selectedTaskIds ?? [taskId];
+  const previewSelectionRevision = selectionRevision.current;
+  const hasSelection = !selectingMainTasks || selected.length > 0;
   const info = preview.isFetching || preview.isError ? undefined : preview.data;
   const savedId = issuedId ?? info?.existingId;
   if (!canView) return null;
-  if (savedId != null)
+  if (savedId != null && (issuedId !== null || !selectingMainTasks))
     return (
       <SavedWorkOrderDialog
         id={savedId}
         locale={locale}
-        taskId={taskId}
+        taskId={selectedTaskIds === null ? taskId : undefined}
+        taskIds={selectedTaskIds ?? undefined}
         onClose={onClose}
       />
     );
   return (
     <OrderPanel
       locale={locale}
-      title={t("preview")}
+      title={t(savedId != null ? "workOrder" : "preview")}
       onClose={onClose}
       busy={issue.isPending}
     >
-      {preview.error ? (
+      {selectingMainTasks && (
+        <MainTaskSelection
+          choices={taskChoices}
+          selected={selected}
+          locale={locale}
+          busy={issue.isPending}
+          onSelection={ids => {
+            if (issueInFlight.current || issue.isPending) return;
+            selectionRevision.current += 1;
+            setSelectedTaskIds(ids);
+            setAttachmentChoice(null);
+            issue.reset();
+          }}
+        />
+      )}
+      {!hasSelection ? null : preview.error ? (
         <WorkOrderFailure
           locale={locale}
           message={preview.error.message}
@@ -226,11 +352,19 @@ function TaskOrderDialog({
         />
       ) : !info ? (
         <p role="status">{t("loading")}</p>
+      ) : savedId != null ? (
+        <SavedDocument
+          id={savedId}
+          locale={locale}
+          taskId={selectedTaskIds === null ? taskId : undefined}
+          taskIds={selectedTaskIds ?? undefined}
+        />
       ) : (
         <DraftOrder
           key={info.fingerprint}
           snapshot={info.document}
           taskId={taskId}
+          taskIds={selectedTaskIds ?? undefined}
           selected={
             attachmentChoice?.fingerprint === info.fingerprint
               ? attachmentChoice.ids
@@ -247,14 +381,24 @@ function TaskOrderDialog({
             const updated = await preview.refetch();
             if (updated.isSuccess) issue.reset();
           }}
-          onIssue={selectedAttachmentIds =>
+          onIssue={selectedAttachmentIds => {
+            if (
+              issueInFlight.current ||
+              issue.isPending ||
+              selectionRevision.current !== previewSelectionRevision ||
+              !hasSelection ||
+              preview.isFetching
+            )
+              return;
+            issueInFlight.current = true;
             issue.mutate({
               projectId,
               taskId,
+              ...(selectedTaskIds === null ? {} : { taskIds: selectedTaskIds }),
               fingerprint: info.fingerprint,
               selectedAttachmentIds,
-            })
-          }
+            });
+          }}
         />
       )}
     </OrderPanel>
@@ -264,6 +408,7 @@ function TaskOrderDialog({
 function DraftOrder({
   snapshot,
   taskId,
+  taskIds,
   selected,
   onSelection,
   locale,
@@ -275,6 +420,7 @@ function DraftOrder({
 }: {
   snapshot: WorkOrderDocument;
   taskId: number;
+  taskIds?: number[];
   selected: number[];
   onSelection: (ids: number[]) => void;
   locale: Locale;
@@ -288,21 +434,26 @@ function DraftOrder({
   const [readyDocument, setReadyDocument] = useState<WorkOrderDocument | null>(
     null
   );
-  const groups = (scopeWorkOrderDocument(snapshot, taskId)?.tasks ?? []).filter(
+  const scopedTasks =
+    scopeWorkOrderDocument(snapshot, taskIds ?? taskId)?.tasks ?? [];
+  const groups = scopedTasks.filter(
     task => !task.previousOrderNumber && task.attachments.length
   );
   const document = useMemo<WorkOrderDocument>(
     () => ({
       ...snapshot,
-      displayTaskId: taskId,
+      displayTaskId: taskIds ? undefined : taskId,
+      displayTaskIds: taskIds,
       tasks: snapshot.tasks.map(task => ({
         ...task,
-        attachments: task.previousOrderNumber
-          ? []
-          : task.attachments.filter(file => selected.includes(file.id)),
+        attachments:
+          task.previousOrderNumber ||
+          !scopedTasks.some(row => row.id === task.id)
+            ? []
+            : task.attachments.filter(file => selected.includes(file.id)),
       })),
     }),
-    [selected, snapshot, taskId]
+    [selected, snapshot, taskId, taskIds]
   );
   const onReadyChange = useCallback(
     (ready: boolean) => {
@@ -384,6 +535,8 @@ function DraftOrder({
       <PrintableOrder
         snapshot={document}
         locale={locale}
+        taskId={taskIds ? undefined : taskId}
+        taskIds={taskIds}
         onReadyChange={onReadyChange}
       />
     </>

@@ -64,6 +64,43 @@ beforeEach(() => vi.stubGlobal("React", React));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("work order preview and print use the selected task", () => {
+  it("prints several selected main tasks with independent hierarchical numbers", () => {
+    const source = snapshot();
+    source.tasks.push(
+      task(6, null, "Plumbing"),
+      task(7, 6, "Water line"),
+      task(8, 7, "Valve inspection")
+    );
+    source.displayTaskIds = [1, 6];
+    const scoped = scopeWorkOrderDocument(source)!;
+    const markup = workOrderMarkup(scoped);
+    expect(markup).toContain(
+      "<h2>المهام الرئيسية · Electrical / Plumbing</h2>"
+    );
+    expect(markup).toContain('<td><bdi dir="ltr">1</bdi> ـ Electrical');
+    expect(markup).toContain('<td><bdi dir="ltr">1.1</bdi> ـ Lighting');
+    expect(markup).toContain('<td><bdi dir="ltr">1.2</bdi> ـ Cabling');
+    expect(markup).toContain('<td><bdi dir="ltr">2</bdi> ـ Plumbing');
+    expect(markup).toContain('<td><bdi dir="ltr">2.1</bdi> ـ Water line');
+    expect(markup).not.toContain("Valve inspection");
+    expect(markup).not.toContain("Lamp installation");
+    expect(scopedAttachments(scoped).map(row => row.file.id)).toEqual([
+      101, 102, 105, 106, 107,
+    ]);
+    const archived = renderToStaticMarkup(
+      React.createElement(WorkOrderDocument, { snapshot: source })
+    );
+    expect(archived).toContain("Plumbing");
+    expect(archived).toContain("&gt;2.1&lt;/bdi&gt; ـ Water line");
+    expect(archived).not.toContain("Valve inspection");
+    const fromSingleTask = renderToStaticMarkup(
+      React.createElement(WorkOrderDocument, { snapshot: source, taskId: 7 })
+    );
+    expect(fromSingleTask).toContain("Water line");
+    expect(fromSingleTask).not.toContain("Plumbing");
+    expect(fromSingleTask).not.toContain("Lighting");
+  });
+
   it("shows the main task and direct children, including an empty main-task row", () => {
     const source = snapshot();
     const scoped = scopeWorkOrderDocument(source, 1)!;

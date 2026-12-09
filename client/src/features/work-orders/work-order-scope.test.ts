@@ -52,6 +52,45 @@ function snapshot(): WorkOrderDocument {
 }
 
 describe("work order display scope", () => {
+  it("groups selected main tasks with their direct children in the saved order", () => {
+    const source = { ...snapshot(), displayTaskIds: [1, 8] };
+    const original = structuredClone(source);
+    const scoped = scopeWorkOrderDocument(source)!;
+    expect(scoped.tasks.map(task => task.id)).toEqual([1, 2, 7, 8, 9]);
+    expect(scoped.rootTaskName).toBe("Frozen task 1 / Frozen task 8");
+    expect(scoped.displayTaskIds).toEqual([1, 8]);
+    expect(source).toEqual(original);
+    expect(
+      scopeWorkOrderDocument(source, 8)!.tasks.map(task => task.id)
+    ).toEqual([8, 9]);
+    expect(
+      scopeWorkOrderDocument(source, 2)!.tasks.map(task => task.id)
+    ).toEqual([2]);
+  });
+
+  it("rejects missing, repeated and mixed non-root selections", () => {
+    const source = snapshot();
+    for (const ids of [[], [1, 1], [1, 999], [1, 2], [2, 3]]) {
+      expect(scopeWorkOrderDocument(source, ids)).toBeNull();
+    }
+  });
+
+  it("combines planned dates and costs only from selected scopes", () => {
+    const source = snapshot();
+    source.totalCost = 999;
+    for (const id of [1, 2, 7, 8, 9]) {
+      const row = source.tasks.find(task => task.id === id)!;
+      row.totalCost = 10;
+      row.endDate = row.startDate;
+    }
+    source.tasks.find(task => task.id === 1)!.endDate = "2026-12-07";
+    source.tasks.find(task => task.id === 8)!.endDate = "2026-12-12";
+    const scoped = scopeWorkOrderDocument(source, [1, 8])!;
+    expect(scoped.totalCost).toBe(50);
+    expect(scoped.startDate).toBe("2026-12-01");
+    expect(scoped.endDate).toBe("2026-12-12");
+  });
+
   it("shows the selected top-level task and its immediate children only", () => {
     const source = snapshot();
     const scoped = scopeWorkOrderDocument(source, 1)!;

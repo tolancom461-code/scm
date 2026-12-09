@@ -67,7 +67,9 @@ async function fixture() {
   const files: { id: number; taskId: number; name: string }[] = [];
   const visibleFileIds = new Set<number>();
   const claims = new Map<number, number>();
+  const queries: { sql: string; params: unknown[] }[] = [];
   const db = drizzle(async (sql, params) => {
+    queries.push({ sql, params });
     if (sql.includes("from `documents`")) {
       if (sql.includes("order by")) {
         return {
@@ -128,6 +130,17 @@ async function fixture() {
       };
     }
     if (sql.includes("from `pm_work_orders`")) {
+      if (sql.startsWith("select `id`, `snapshot`")) {
+        return {
+          rows: [...documents]
+            .filter(
+              ([id, doc]) =>
+                doc.projectId === params[0] && params.slice(1).includes(id)
+            )
+            .sort(([left], [right]) => right - left)
+            .map(([id, doc]) => [id, doc]),
+        };
+      }
       if (sql.startsWith("select `number` from")) {
         const [projectId, kind, originalNumber] = params;
         return {
@@ -181,13 +194,270 @@ async function fixture() {
   database.mockResolvedValue({
     transaction: (run: (tx: typeof db) => unknown) => run(db),
   });
-  return { tasks, documents, claims, files, visibleFileIds };
+  return { tasks, documents, claims, files, visibleFileIds, queries };
 }
 
 beforeEach(() => {
   database.mockReset();
 });
 describe("project work order issuance", () => {
+  it("issues selected main branches under one number in project order and freezes their recursive scope", async () => {
+    const f = await fixture();
+    f.tasks.push(task(7, 6), task(8, 7), task(9, 2));
+    f.files.push({ id: 200, taskId: 7, name: "second-main.pdf" });
+    f.visibleFileIds.add(200);
+    const selected = { ...target, taskIds: [6, 1] };
+    const before = await preview(selected, fileViewer);
+    expect(before.taskChoices).toEqual([
+      { id: 1, name: "Task 1", originalNumber: null },
+      { id: 6, name: "Task 6", originalNumber: null },
+    ]);
+    expect(before.document.displayTaskIds).toEqual([1, 6]);
+    expect(before.document.tasks.map(t => t.id)).toEqual([
+      1, 2, 9, 3, 4, 6, 7, 8,
+    ]);
+    const request = {
+      ...selected,
+      fingerprint: before.fingerprint,
+      selectedAttachmentIds: [200],
+    };
+    const issued = await issue(request, fileViewer);
+    const frozen = structuredClone(f.documents.get(issued.id)!);
+    expect(frozen).toMatchObject({
+      number: "WO-PRJ-26-12-0090-001",
+      displayTaskId: 1,
+      displayTaskIds: [1, 6],
+    });
+    expect(f.claims.size).toBe(8);
+    expect(new Set(f.claims.values())).toEqual(new Set([issued.id]));
+    expect(await issue(request, fileViewer)).toEqual(issued);
+    const reordered = await preview(
+      { ...selected, taskIds: [1, 6] },
+      fileViewer
+    );
+    expect(reordered.existingId).toBe(issued.id);
+    f.tasks.find(t => t[0] === 7)![2] = "Renamed after issue";
+    expect(await get(issued.id, fileViewer)).toEqual(frozen);
+    expect(
+      (await preview({ ...target, taskId: 6 }, fileViewer)).existingId
+    ).toBe(issued.id);
+  });
+
+  it("adds a fresh selected main branch to one existing family and keeps independent child claims", async () => {
+    const f = await fixture();
+    const child = { ...target, taskId: 2 };
+    const childBefore = await preview(child, user);
+    const childIssued = await issue(
+      { ...child, fingerprint: childBefore.fingerprint },
+      user
+    );
+    f.tasks.push(task(9, 2));
+    const baseBefore = await preview(target, user);
+    const base = await issue(
+      { ...target, fingerprint: baseBefore.fingerprint },
+      user
+    );
+    const baseSnapshot = structuredClone(f.documents.get(base.id)!);
+    f.tasks.push(task(7, 6), task(10, 1));
+    const selected = { ...target, taskIds: [1, 6] };
+    const addition = await preview(selected, user);
+    expect(addition.document).toMatchObject({
+      kind: "supplement",
+      originalNumber: baseSnapshot.number,
+      displayTaskIds: [1, 6],
+    });
+    expect(
+      addition.document.tasks.filter(t => !t.previousOrderNumber).map(t => t.id)
+    ).toEqual([10, 6, 7]);
+    expect(addition.document.tasks.some(t => t.id === 9)).toBe(false);
+    expect(addition.document.tasks.find(t => t.id === 2)).toMatchObject({
+      name: "Task 2",
+      previousOrderNumber: f.documents.get(childIssued.id)!.number,
+      materials: [],
+      attachments: [],
+    });
+    const supplement = await issue(
+      { ...selected, fingerprint: addition.fingerprint },
+      user
+    );
+    expect(f.claims.get(2)).toBe(childIssued.id);
+    expect(f.claims.has(9)).toBe(false);
+    expect(f.claims.get(6)).toBe(supplement.id);
+    expect(f.documents.get(base.id)).toEqual(baseSnapshot);
+    expect((await preview(selected, user)).existingId).toBe(supplement.id);
+    expect(
+      (await preview(selected, user)).taskChoices.map(t => t.originalNumber)
+    ).toEqual([baseSnapshot.number, baseSnapshot.number]);
+    f.tasks.push(task(8, 7), task(11, 1));
+    const next = await preview(selected, user);
+    expect(next.document.originalNumber).toBe(baseSnapshot.number);
+    expect(
+      next.document.tasks.filter(t => !t.previousOrderNumber).map(t => t.id)
+    ).toEqual([11, 8]);
+    const second = await issue(
+      { ...selected, fingerprint: next.fingerprint },
+      user
+    );
+    expect(f.documents.get(second.id)?.number).toBe(
+      baseSnapshot.number + "-02"
+    );
+  });
+
+  it("rejects incompatible existing base families without returning an unrelated reprint", async () => {
+    const f = await fixture();
+    for (const taskId of [1, 6]) {
+      const single = { ...target, taskId };
+      const before = await preview(single, user);
+      await issue({ ...single, fingerprint: before.fingerprint }, user);
+    }
+    const selected = { ...target, taskIds: [1, 6] };
+    await expect(preview(selected, user)).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+    f.tasks.push(task(7, 6));
+    await expect(preview(selected, user)).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+    expect(f.documents.size).toBe(2);
+    expect(f.claims.has(7)).toBe(false);
+  });
+
+  it("requires a saved snapshot covering every selected root before reprinting a combined scope", async () => {
+    const f = await fixture();
+    const combined = { ...target, taskIds: [1, 6] };
+    const first = await preview(combined, user);
+    const issued = await issue(
+      { ...combined, fingerprint: first.fingerprint },
+      user
+    );
+    const snapshot = f.documents.get(issued.id)!;
+    f.documents.set(issued.id, {
+      ...snapshot,
+      tasks: snapshot.tasks.filter(t => t.id !== 6),
+    });
+    f.documents.set(2, {
+      ...snapshot,
+      number: snapshot.number + "-01",
+      kind: "supplement",
+      originalNumber: snapshot.number,
+      tasks: snapshot.tasks.filter(t => t.id === 6),
+    });
+    f.claims.set(6, 2);
+    await expect(preview(combined, user)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect((await preview(target, user)).existingId).toBe(issued.id);
+    expect((await preview({ ...target, taskId: 6 }, user)).existingId).toBe(2);
+  });
+
+  it("validates explicit main selections and binds their scope to the fingerprint", async () => {
+    const f = await fixture();
+    for (const taskIds of [[], [1, 1], [1, 2], [1, 20], [999]]) {
+      await expect(preview({ ...target, taskIds }, user)).rejects.toMatchObject(
+        {
+          domainCode: "INVALID_REFERENCE",
+        }
+      );
+    }
+    const first = await preview({ ...target, taskIds: [1, 6] }, user);
+    expect(
+      (await preview({ ...target, taskIds: [6, 1] }, user)).fingerprint
+    ).toBe(first.fingerprint);
+    await expect(
+      issue({ ...target, taskIds: [6], fingerprint: first.fingerprint }, user)
+    ).rejects.toMatchObject({ domainCode: "CONFLICT" });
+    f.tasks.find(t => t[0] === 6)![2] = "Changed second main";
+    await expect(
+      issue(
+        { ...target, taskIds: [1, 6], fingerprint: first.fingerprint },
+        user
+      )
+    ).rejects.toMatchObject({ domainCode: "CONFLICT" });
+    expect(f.documents.size).toBe(0);
+    const onlySecond = await preview({ ...target, taskIds: [6] }, user);
+    expect(onlySecond.document.tasks.map(t => t.id)).toEqual([6]);
+    const second = await issue(
+      { ...target, taskIds: [6], fingerprint: onlySecond.fingerprint },
+      user
+    );
+    expect(f.documents.get(second.id)?.displayTaskId).toBe(6);
+    expect(f.claims.has(1)).toBe(false);
+  });
+
+  it("rejects a stale grouped preview when another issuer saves changed evidence, while accepting exact retries and saved previews", async () => {
+    const f = await fixture();
+    const selected = { ...target, taskIds: [1, 6] };
+    const before = await preview(selected, user);
+    f.tasks.find(t => t[0] === 6)![2] = "Changed while confirmation was open";
+    const changed = await preview(selected, user);
+    const changedRequest = { ...selected, fingerprint: changed.fingerprint };
+    const issued = await issue(changedRequest, user);
+    expect(f.documents.get(issued.id)?.issuanceFingerprint).toBe(
+      changed.fingerprint
+    );
+    await expect(
+      issue({ ...selected, fingerprint: before.fingerprint }, user)
+    ).rejects.toMatchObject({ domainCode: "CONFLICT" });
+    expect(await issue(changedRequest, user)).toEqual(issued);
+    const saved = await preview(selected, user);
+    expect(
+      await issue({ ...selected, fingerprint: saved.fingerprint }, user)
+    ).toEqual(issued);
+    expect(f.documents.size).toBe(1);
+  });
+
+  it("rejects a stale grouped preview when another issuer claims only one selected branch", async () => {
+    const f = await fixture();
+    const selected = { ...target, taskIds: [1, 6] };
+    const before = await preview(selected, user);
+    const independent = await preview(target, user);
+    const issued = await issue(
+      { ...target, fingerprint: independent.fingerprint },
+      user
+    );
+    await expect(
+      issue({ ...selected, fingerprint: before.fingerprint }, user)
+    ).rejects.toMatchObject({ domainCode: "CONFLICT" });
+    expect(f.claims.get(1)).toBe(issued.id);
+    expect(f.claims.has(6)).toBe(false);
+    expect(f.documents.size).toBe(1);
+  });
+
+  it("looks up covering saved scopes in bounded batches instead of one read per issuance", async () => {
+    const f = await fixture();
+    const selected = { ...target, taskIds: [1, 6] };
+    const before = await preview(selected, user);
+    const original = await issue(
+      { ...selected, fingerprint: before.fingerprint },
+      user
+    );
+    const snapshot = f.documents.get(original.id)!;
+    for (let index = 0; index < 55; index++) {
+      const taskId = 100 + index;
+      const orderId = 2 + index;
+      f.tasks.push(task(taskId, 1));
+      const child = { ...snapshot.tasks[0], id: taskId, parentId: 1 };
+      f.documents.set(orderId, {
+        ...snapshot,
+        number: snapshot.number + "-" + String(index + 1).padStart(2, "0"),
+        kind: "supplement",
+        originalNumber: snapshot.number,
+        tasks: [child],
+      });
+      f.claims.set(taskId, orderId);
+    }
+    f.queries.length = 0;
+    expect((await preview(selected, user)).existingId).toBe(original.id);
+    const batches = f.queries.filter(query =>
+      query.sql.startsWith("select `id`, `snapshot`")
+    );
+    expect(batches).toHaveLength(2);
+    expect(batches.map(query => query.params.length - 1)).toEqual([50, 6]);
+    expect(
+      f.queries.some(query => query.sql.startsWith("select `snapshot`"))
+    ).toBe(false);
+  });
+
   it("freezes just the selected branch, reprints it and issues only the new fourth child", async () => {
     const f = await fixture();
     f.tasks[1][5] = "2026-11-30";

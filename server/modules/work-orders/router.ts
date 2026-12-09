@@ -5,7 +5,11 @@ import { requiring } from "../../core/permissions";
 import * as service from "./service";
 
 const id = z.number().int().positive();
-const target = z.object({ projectId: id, taskId: id });
+const target = z.object({
+  projectId: id,
+  taskId: id,
+  taskIds: z.array(id).min(1).optional(),
+});
 export const workOrdersRouter = router({
   preview: requiring("pm.view")
     .input(target)

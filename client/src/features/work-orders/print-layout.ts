@@ -70,10 +70,13 @@ export function workOrderMarkup(order: WorkOrderDocument) {
   const isSupplement = order.kind === "supplement";
   const title = isSupplement ? "أمر تشغيل تكميلي" : "أمر تشغيل";
   const taskLabel =
-    order.displayTaskId != null &&
-    order.tasks.find(task => task.id === order.displayTaskId)?.parentId != null
-      ? "المهمة"
-      : "المهمة الرئيسية";
+    (order.displayTaskIds?.length ?? 0) > 1
+      ? "المهام الرئيسية"
+      : order.displayTaskId != null &&
+          order.tasks.find(task => task.id === order.displayTaskId)?.parentId !=
+            null
+        ? "المهمة"
+        : "المهمة الرئيسية";
   const rows = numberedTasks(order)
     .map(({ task, number }) => {
       const badge = task.previousOrderNumber
