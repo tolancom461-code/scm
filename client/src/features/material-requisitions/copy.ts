@@ -1,6 +1,10 @@
 import type { Locale } from "@/lib/i18n";
 
 const copy = {
+  deleteDraft: ["حذف المسودة", "Delete draft", "مسودہ حذف کریں"],
+  confirmDeleteDraft: ["هل تريد حذف مسودة طلب الاحتياج وبنودها نهائيًا؟", "Permanently delete this requisition draft and its items?", "کیا اس درخواست کا مسودہ اور اس کے مواد مستقل حذف کریں؟"],
+  deletingDraft: ["جارٍ الحذف…", "Deleting…", "حذف ہو رہا ہے…"],
+  draftDeleted: ["تم حذف المسودة", "Draft deleted", "مسودہ حذف ہوگیا"],
   estimateLoadFailed: ["تعذر تحميل الأسعار من CMMS. أعد المحاولة.", "Could not load CMMS prices. Please retry.", "CMMS کی قیمتیں لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کریں۔"],
   estimatedUnitCost: ["التكلفة التقديرية", "Estimated unit cost", "تخمینی فی اکائی لاگت"],
   estimatedTotalCost: ["إجمالي التكلفة", "Total cost", "کل لاگت"],

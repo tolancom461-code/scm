@@ -370,3 +370,4 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+.mr-module button.mr-delete-draft { color: #b91c1c; border-color: #efb4b4; }

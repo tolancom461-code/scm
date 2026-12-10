@@ -67,6 +67,9 @@ export const materialRequisitionsRouter = router({
   save: requiring("materialRequisitions.create")
     .input(materialRequisitionSaveInput)
     .mutation(({ input, ctx }) => service.save(input, ctx.access!)),
+  deleteDraft: requiring("materialRequisitions.create")
+    .input(z.object({id: z.number().int().positive(), version: z.number().int().nonnegative(), key: z.string().uuid()}))
+    .mutation(({input, ctx}) => service.deleteDraft(input, ctx.access!)),
   approve: requiring("materialRequisitions.approve")
     .input(materialRequisitionApproveInput)
     .mutation(async ({ input, ctx }) => {

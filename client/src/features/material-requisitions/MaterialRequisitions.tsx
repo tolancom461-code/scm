@@ -178,6 +178,15 @@ export function MaterialRequisitions({
           : false,
     });
   const references = trpc.cmmsReferences.status.useQuery();
+  const deleteDraft = trpc.materialRequisitions.deleteDraft.useMutation({
+    onSuccess: () => {
+      setViewId(0);
+      void utils.materialRequisitions.invalidate();
+      void utils.projectManagement.taskMaterialSummary.invalidate();
+      toast.success(c("draftDeleted"));
+    },
+    onError: error => toast.error(error.message),
+  });
   const approve = trpc.materialRequisitions.approve.useMutation({
     onSuccess: () => {
       void utils.materialRequisitions.invalidate();
@@ -568,6 +577,14 @@ export function MaterialRequisitions({
                   {can("materialRequisitions.print") && (
                     <button onClick={() => printRequisition(row, locale, () => utils.materialRequisitions.estimates.fetch({id: row.id, locale}))}>
                       {c("print")}
+                    </button>
+                  )}
+                  {row.status === "draft" && can("materialRequisitions.create") && (
+                    <button className="mr-delete-draft" disabled={deleteDraft.isPending || approve.isPending}
+                      onClick={() => {
+                        if (window.confirm(c("confirmDeleteDraft"))) deleteDraft.mutate({id: row.id, version: row.version, key: crypto.randomUUID()});
+                      }}>
+                      {deleteDraft.isPending && deleteDraft.variables?.id === row.id ? c("deletingDraft") : c("deleteDraft")}
                     </button>
                   )}
                 </div>

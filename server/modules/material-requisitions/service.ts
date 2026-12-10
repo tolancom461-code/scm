@@ -933,6 +933,22 @@ export async function detail(id: number, access: AccessContext) {
   };
 }
 
+export async function deleteDraft(input: {id: number; version: number; key: string}, access: AccessContext) {
+  return (await database()).transaction(tx => once(tx, access.user.id, "materialRequisition.deleteDraft", input.key, input, async () => {
+    const [candidate] = await tx.select().from(s.materialRequisitions).where(eq(s.materialRequisitions.id, input.id));
+    if (!candidate) throw new DomainError("NOT_FOUND");
+    await source(tx, candidate.projectId, candidate.taskId, access, true);
+    const [row] = await tx.select().from(s.materialRequisitions).where(eq(s.materialRequisitions.id, input.id)).for("update");
+    if (!row) throw new DomainError("NOT_FOUND");
+    if (row.status !== "draft" || row.approvedAt || row.externalPurchaseRequestNumber || row.externalStatus || row.cmmsDispatchNextAt || row.cmmsDispatchLeaseId) invalid(lockedMessage);
+    if (row.version !== input.version) throw new DomainError("CONFLICT");
+    await tx.delete(s.materialRequisitionItems).where(eq(s.materialRequisitionItems.requisitionId, row.id));
+    await tx.delete(s.materialRequisitions).where(eq(s.materialRequisitions.id, row.id));
+    await recordChange(tx, {actorId: access.user.id, action: "materialRequisition.deleted", entityType: "pm_material_requisition", entityId: row.id, before: row, after: null});
+    return {id: row.id};
+  }));
+}
+
 export async function save(
   input: z.infer<typeof materialRequisitionSaveInput>,
   access: AccessContext
