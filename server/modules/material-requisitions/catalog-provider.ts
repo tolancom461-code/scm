@@ -7,6 +7,13 @@ import { z } from "zod";
 
 const remoteId = z.string().min(1).max(160);
 export const catalogItemSchema = z.object({
+  lastSupply: z.object({
+    unitCost: z.coerce.number().finite().nonnegative(),
+    unit: z.string().nullable(),
+    purchaseUnitCost: z.coerce.number().finite().nonnegative(),
+    purchaseUnit: z.string().nullable(),
+    receiptNumber: z.string(),
+  }).nullable().optional(),
   id: remoteId,
   code: z.string().min(1).max(255),
   name: z.string().min(1).max(255),
@@ -280,7 +287,7 @@ async function catalogResponse(url: URL) {
 
 function catalogRequestUrl() {
   const { endpoint } = catalogSettings();
-  for (const key of ["view", "q", "page", "pageSize", "ids", "nodeId"])
+  for (const key of ["view", "q", "page", "pageSize", "ids", "nodeId", "includePrices"])
     endpoint.searchParams.delete(key);
   return endpoint;
 }
@@ -343,12 +350,14 @@ export async function searchCatalog(input: CatalogSearchInput) {
 /** Read the selected identities again; the browser cannot supply trusted item/unit data. */
 export async function fetchCatalogItems(
   ids: string[],
-  locale: "ar" | "en" | "ur" = "ar"
+  locale: "ar" | "en" | "ur" = "ar",
+  includePrices = false
 ) {
   const wanted = z.array(remoteId).min(1).max(20).parse(ids);
   if (new Set(wanted).size !== wanted.length) return catalogFailure("response");
   const url = catalogRequestUrl();
   url.searchParams.set("ids", JSON.stringify(wanted));
+  if (includePrices) url.searchParams.set("includePrices", "1");
   url.searchParams.set("locale", locale);
   url.searchParams.set("page", "1");
   url.searchParams.set("pageSize", String(wanted.length));

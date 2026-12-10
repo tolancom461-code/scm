@@ -12,8 +12,12 @@ import * as service from "./service";
 import * as catalog from "./catalog";
 import { catalogNodeId } from "./catalog-provider";
 import { dispatchApprovedCmmsRequisition } from "../cmms-integration/purchase-delivery";
+import { requisitionEstimates } from "./estimates";
 
 export const materialRequisitionsRouter = router({
+  estimates: requiring("materialRequisitions.print")
+    .input(z.object({id: z.number().int().positive(), locale: z.enum(["ar", "en", "ur"]).default("ar")}))
+    .query(({input, ctx}) => requisitionEstimates(input.id, ctx.access!, input.locale)),
   catalogStatus: requiring("materialRequisitions.create").query(() =>
     catalog.catalogStatus()
   ),

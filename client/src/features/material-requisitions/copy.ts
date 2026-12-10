@@ -1,6 +1,10 @@
 import type { Locale } from "@/lib/i18n";
 
 const copy = {
+  estimateLoadFailed: ["تعذر تحميل الأسعار من CMMS. أعد المحاولة.", "Could not load CMMS prices. Please retry.", "CMMS کی قیمتیں لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کریں۔"],
+  estimatedUnitCost: ["التكلفة التقديرية", "Estimated unit cost", "تخمینی فی اکائی لاگت"],
+  estimatedTotalCost: ["إجمالي التكلفة", "Total cost", "کل لاگت"],
+  estimateNote: ["أسعار تقديرية قبل الضريبة من آخر توريد في CMMS وقت الطباعة؛ الخانات الفارغة بلا سعر متاح أو بوحدة غير مطابقة. الإجمالي للبنود المسعّرة فقط.", "Estimates before tax from the latest CMMS receipt at print time. Blank prices have no supply or matching unit. Total covers priced lines only.", "طباعت کے وقت CMMS کی آخری وصولی سے ٹیکس سے پہلے تخمینہ؛ خالی قیمت دستیاب نہیں یا اکائی مختلف ہے۔ کل صرف قیمت والے مواد کا ہے۔"],
   title: [
     "طلبات الاحتياج",
     "Material requisitions",

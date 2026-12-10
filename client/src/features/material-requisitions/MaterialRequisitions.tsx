@@ -14,7 +14,7 @@ import {
 } from "@shared/material-requisitions";
 import { dateInput } from "@shared/validation";
 import { CatalogPicker } from "./CatalogPicker";
-import { ItemImage, localImageUrl } from "./CatalogItemImage";
+import { ItemImage } from "./CatalogItemImage";
 import { RequisitionItemCard, type ItemDraft } from "./RequisitionItemCard";
 import { mrText, type MrKey } from "./copy";
 import "./material-requisitions.css";
@@ -566,7 +566,7 @@ export function MaterialRequisitions({
                       </button>
                     )}
                   {can("materialRequisitions.print") && (
-                    <button onClick={() => printRequisition(row, locale)}>
+                    <button onClick={() => printRequisition(row, locale, () => utils.materialRequisitions.estimates.fetch({id: row.id, locale}))}>
                       {c("print")}
                     </button>
                   )}
@@ -1152,10 +1152,15 @@ export function RequisitionView({
   );
 }
 
-async function printRequisition(row: Row, locale: Locale) {
+async function printRequisition(row: Row, locale: Locale, loadEstimates: () => Promise<Outputs["estimates"]>) {
   const c = (key: MrKey) => mrText(locale, key),
     popup = window.open("", "_blank");
   if (!popup) return;
+  let estimates: Outputs["estimates"];
+  try { estimates = await loadEstimates(); }
+  catch (error) { popup.close(); toast.error(error instanceof Error ? error.message : c("estimateLoadFailed")); return; }
+  if (popup.closed) return;
+  const money = (value: number | null | undefined) => value == null ? "" : value.toLocaleString(locale === "ar" ? "ar-SA" : locale === "en" ? "en-GB" : "ur-PK", {minimumFractionDigits: 2, maximumFractionDigits: 4});
   const escape = (value: unknown) =>
     String(value ?? "—").replace(
       /[&<>"']/g,
@@ -1170,12 +1175,14 @@ async function printRequisition(row: Row, locale: Locale) {
     );
   const rows = row.items
     .map(
-      item =>
-        `<tr><td>${item.sequence}</td><td dir="ltr">${escape(item.catalogCode || "—")}</td><td>${localImageUrl(item.imageUrl) ? `<img class="item-image" src="${escape(window.location.origin + localImageUrl(item.imageUrl))}" alt="${escape(item.itemName)}">` : escape(c("noImage"))}</td><td>${escape(item.itemName)}</td><td dir="ltr">${escape(compactNumber(item.quantity))}</td><td>${escape(unitName(item.unit, locale))}</td><td>${escape(item.specifications || "—")}</td><td>${escape(item.notes || "—")}</td><td dir="ltr">${escape(item.needDate)}</td></tr>`
+      item => {
+        const price = estimates.items.find(price => price.sequence === item.sequence);
+        return `<tr><td>${item.sequence}</td><td>${escape(item.itemName)}</td><td dir="ltr">${escape(compactNumber(item.quantity))}</td><td>${escape(unitName(item.unit, locale))}</td><td>${money(price?.unitCost)}</td><td>${money(price?.totalCost)}</td><td>${escape(item.specifications || "—")}</td><td>${escape(item.notes || "—")}</td><td dir="ltr">${escape(item.needDate)}</td></tr>`;
+      }
     )
     .join("");
   popup.document.write(
-    `<!doctype html><html lang="${locale}" dir="${localeMeta[locale].direction}"><head><meta charset="utf-8"><title>${escape(row.number)}</title><style>@page{size:A4;margin:1cm}*{box-sizing:border-box}body{font:12px Tahoma,Arial;color:#172b3a;line-height:1.6}h1{font-size:20px}header{border-bottom:2px solid #172b3a;padding-bottom:12px}table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:18px;font-size:9px}th,td{border:1px solid #b8c2ca;padding:6px 4px;text-align:start;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#eef3f5}thead{display:table-header-group}tr{break-inside:avoid}.item-image{display:block;width:40px;height:40px;max-width:100%;object-fit:contain;margin:auto}dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}dt{font-weight:bold}dd{margin:3px 0}footer{margin-top:20px;font-size:10px;border-top:1px solid #aaa}</style></head><body><header><h1>PSCM — ${c("request")}</h1><b dir="ltr">${escape(row.number)}</b></header><dl><div><dt>${c("project")}</dt><dd>${escape(row.projectNumber)} — ${escape(row.projectName)}</dd></div><div><dt>${c("task")}</dt><dd>${escape(row.taskName ?? c("projectLevel"))}</dd></div><div><dt>${c("status")}</dt><dd>${row.status === "draft" ? c("draft") : c("approved")}</dd></div><div><dt>${c("createdAt")}</dt><dd dir="ltr">${isoDate(row.createdAt)}</dd></div><div><dt>${c("approvedAt")}</dt><dd dir="ltr">${isoDate(row.approvedAt)}</dd></div><div><dt>${c("externalPr")}</dt><dd dir="ltr">${escape(row.externalPurchaseRequestNumber)}</dd></div></dl><table><thead><tr><th style="width:3%">#</th><th style="width:10%">${c("catalogCode")}</th><th style="width:8%">${c("itemImage")}</th><th style="width:17%">${c("item")}</th><th style="width:8%">${c("quantity")}</th><th style="width:9%">${c("unit")}</th><th style="width:14%">${c("specifications")}</th><th style="width:15%">${c("notes")}</th><th style="width:16%">${c("needDate")}</th></tr></thead><tbody>${rows}</tbody></table><footer>${row.status === "approved" ? c("lockedHint") : c("draftHint")}</footer></body></html>`
+    `<!doctype html><html lang="${locale}" dir="${localeMeta[locale].direction}"><head><meta charset="utf-8"><title>${escape(row.number)}</title><style>@page{size:A4;margin:1cm}*{box-sizing:border-box}body{font:12px Tahoma,Arial;color:#172b3a;line-height:1.6}h1{font-size:20px}header{border-bottom:2px solid #172b3a;padding-bottom:12px}table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:18px;font-size:9px}th,td{border:1px solid #b8c2ca;padding:6px 4px;text-align:start;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#eef3f5}thead{display:table-header-group}tr{break-inside:avoid}.item-image{display:block;width:40px;height:40px;max-width:100%;object-fit:contain;margin:auto}dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}dt{font-weight:bold}dd{margin:3px 0}footer{margin-top:20px;font-size:10px;border-top:1px solid #aaa}</style></head><body><header><h1>PSCM — ${c("request")}</h1><b dir="ltr">${escape(row.number)}</b></header><dl><div><dt>${c("project")}</dt><dd>${escape(row.projectNumber)} — ${escape(row.projectName)}</dd></div><div><dt>${c("task")}</dt><dd>${escape(row.taskName ?? c("projectLevel"))}</dd></div><div><dt>${c("status")}</dt><dd>${row.status === "draft" ? c("draft") : c("approved")}</dd></div><div><dt>${c("createdAt")}</dt><dd dir="ltr">${isoDate(row.createdAt)}</dd></div><div><dt>${c("approvedAt")}</dt><dd dir="ltr">${isoDate(row.approvedAt)}</dd></div><div><dt>${c("externalPr")}</dt><dd dir="ltr">${escape(row.externalPurchaseRequestNumber)}</dd></div></dl><table><thead><tr><th style="width:3%">#</th><th style="width:22%">${c("item")}</th><th style="width:7%">${c("quantity")}</th><th style="width:7%">${c("unit")}</th><th style="width:12%">${c("estimatedUnitCost")}</th><th style="width:12%">${c("estimatedTotalCost")}</th><th style="width:12%">${c("specifications")}</th><th style="width:13%">${c("notes")}</th><th style="width:12%">${c("needDate")}</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="5">${c("estimatedTotalCost")} (SAR)</th><th>${money(estimates.items.every(item => item.totalCost == null) ? null : estimates.items.reduce((sum, item) => sum + (item.totalCost ?? 0), 0))}</th><td colspan="3"></td></tr></tfoot></table><p>${c("estimateNote")}</p><footer>${row.status === "approved" ? c("lockedHint") : c("draftHint")}</footer></body></html>`
   );
   popup.document.close();
   await Promise.all(
