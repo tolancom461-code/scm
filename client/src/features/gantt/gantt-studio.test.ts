@@ -635,6 +635,7 @@ describe("embedded Gantt Studio", () => {
       taskContextError,
       allowMaterialRequisitions: false,
       allowWorkOrders: false,
+      readOnly: false,
       portfolioCopy: (ar: string) => ar,
       I: { t: (value: string) => value },
       esc: (value: string) => value,
@@ -654,14 +655,15 @@ describe("embedded Gantt Studio", () => {
         `renderTaskContextActions(state.tasks[${index}])`,
         context
       );
-      expect(taskContextActions.innerHTML).toBe(
+      expect(taskContextActions.innerHTML).toContain(
         `${task.pmTaskId}:${paletteLevels[index].color}`
       );
+      expect(taskContextActions.innerHTML).toContain(`data-work-crews="${task.pmTaskId}"`);
       expect(taskContextActions.hidden).toBe(false);
     });
     paletteOverrides.set(1003, { color: "#2775b5", ink: "#ffffff" });
     vm.runInContext("renderTaskContextActions(state.tasks[2])", context);
-    expect(taskContextActions.innerHTML).toBe("1003:#2775b5");
+    expect(taskContextActions.innerHTML).toContain("1003:#2775b5");
     expect(taskContextError).toEqual({ hidden: true, textContent: "" });
     context.allowWorkOrders = true;
     vm.runInContext("renderTaskContextActions(state.tasks[2])", context);

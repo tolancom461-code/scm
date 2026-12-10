@@ -51,6 +51,7 @@ import {
   type CmmsPurchaseSettings,
 } from "../cmms-integration/purchase-client";
 import { catalogImageUrl } from "./catalog";
+import { prepareDraftPricing, readPricing, readPricingPage, pricingView, closeDraftPricing, assertDraftPriced } from "./draft-pricing";
 
 function invalid(message: string): never {
   throw new TRPCError({ code: "BAD_REQUEST", message });
@@ -824,6 +825,7 @@ export async function list(
         )
     : [];
   const taskMap = new Map(taskRows.map(task => [task.id, task]));
+  const pricing = await readPricingPage(db, rows.map(row => row.requisition.id));
   return {
     rows: rows.map(row => {
       const official =
@@ -860,6 +862,7 @@ export async function list(
         creatorName: official?.creatorName ?? row.creatorName,
         approverName: official?.approverName ?? row.approverName,
         itemCount: own.length,
+        pricing: pricingView(pricing.get(row.requisition.id)),
         earliestNeedDate: own.map(item => item.needDate).sort()[0] ?? null,
         items: own,
       };
@@ -879,6 +882,7 @@ export async function detail(id: number, access: AccessContext) {
     .where(eq(s.materialRequisitions.id, id));
   if (!row) throw new DomainError("NOT_FOUND");
   const linked = await source(db, row.projectId, row.taskId, access);
+  const pricing = await readPricing(db, id);
   const items = await itemsFor(db, [id]);
   const people = await db
     .select({ id: users.id, name: users.name })
@@ -904,6 +908,7 @@ export async function detail(id: number, access: AccessContext) {
     .orderBy(desc(scmAuditEvents.id));
   return {
     ...row,
+    pricing: pricingView(pricing),
     approvedSnapshot: undefined,
     cmmsDispatchSourceId: undefined,
     cmmsDispatchLeaseId: undefined,
@@ -942,6 +947,7 @@ export async function deleteDraft(input: {id: number; version: number; key: stri
     if (!row) throw new DomainError("NOT_FOUND");
     if (row.status !== "draft" || row.approvedAt || row.externalPurchaseRequestNumber || row.externalStatus || row.cmmsDispatchNextAt || row.cmmsDispatchLeaseId) invalid(lockedMessage);
     if (row.version !== input.version) throw new DomainError("CONFLICT");
+    await closeDraftPricing(tx, row.id);
     await tx.delete(s.materialRequisitionItems).where(eq(s.materialRequisitionItems.requisitionId, row.id));
     await tx.delete(s.materialRequisitions).where(eq(s.materialRequisitions.id, row.id));
     await recordChange(tx, {actorId: access.user.id, action: "materialRequisition.deleted", entityType: "pm_material_requisition", entityId: row.id, before: row, after: null});
@@ -1096,6 +1102,14 @@ export async function save(
           ...item,
           leadDays: leadDays(startDate, item.needDate),
         }));
+        const previousPricing = before ? await readPricing(tx, before.id, true) : undefined;
+        const pricingState = await prepareDraftPricing(values.map(value => {
+          const entry = imported.find(entry => entry.id === value.catalogEntryId);
+          const unit = entry ? JSON.parse(entry.unitSnapshot) : units.find(unit => unit.id === value.unitId)!;
+          return { sequence: value.sequence, catalogItemId: entry?.externalId ?? null, catalogCode: value.catalogCode, itemName: value.itemName, quantity: value.quantity,
+            unit: { code: unit.code, nameAr: unit.nameAr, nameEn: unit.nameEn, nameUr: unit.nameUr }, specifications: value.specifications, notes: value.notes };
+        }), linked.project.name, linked.task?.name ?? null, previousPricing?.state);
+        let requestNumber = before?.number;
         if (before) {
           await tx
             .update(s.materialRequisitions)
@@ -1106,6 +1120,7 @@ export async function save(
             .where(eq(s.materialRequisitionItems.requisitionId, id!));
         } else {
           const number = await allocateRecordNumber(tx, "materialRequisition");
+          requestNumber = number;
           const [result] = await tx.insert(s.materialRequisitions).values({
             number,
             projectId: input.projectId,
@@ -1117,6 +1132,9 @@ export async function save(
         await tx
           .insert(s.materialRequisitionItems)
           .values(values.map(value => ({ ...value, requisitionId: id! })));
+        const pricingFields = { number: requestNumber!, revision: (previousPricing?.revision ?? 0) + 1, state: pricingState, cancelled: false, leaseId: null, nextAt: new Date(), error: null, updatedAt: new Date() };
+        if (previousPricing) await tx.update(s.requisitionPricing).set(pricingFields).where(eq(s.requisitionPricing.requisitionId, id!));
+        else await tx.insert(s.requisitionPricing).values({ requisitionId: id!, ...pricingFields });
         await recordChange(tx, {
           actorId: access.user.id,
           action: before
@@ -1214,8 +1232,12 @@ export async function approve(
         }
         if (sendToCmms && failure) throw failure;
         if (sendToCmms && !options) throw new DomainError("CONFLICT");
+        const pricing = await readPricing(tx, row.id, true);
+        if (pricing?.cancelled) invalid(lockedMessage);
+        assertDraftPriced(pricing?.state, items.map(item => ({ sequence: item.sequence, catalogItemId: item.catalogItemId, catalogCode: item.catalogCode, itemName: item.itemName, quantity: item.quantity, unit: item.unit, specifications: item.specifications, notes: item.notes })));
         const officialItems = items.map(item => ({
           ...item,
+          estimatedUnitCost: pricing.state.items.find(line => line.sequence === item.sequence)?.unitCost ?? null,
           needDate: dateFromLead(startDate, item.leadDays),
           ...(sendToCmms ? cmmsPurchaseReferences(item, options) : {}),
         }));
@@ -1272,6 +1294,7 @@ export async function approve(
           .update(s.materialRequisitions)
           .set(after)
           .where(eq(s.materialRequisitions.id, row.id));
+        await closeDraftPricing(tx, row.id);
         await recordChange(tx, {
           actorId: access.user.id,
           action: "materialRequisition.approved",

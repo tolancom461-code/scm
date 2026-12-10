@@ -6,6 +6,13 @@ import {requisitionEstimates} from "./estimates";
 const access={} as any;
 beforeEach(()=>{vi.resetAllMocks();});
 describe("requisition estimate access and unit mapping",()=>{
+  it("prints the saved historical and manual estimates without refreshing or overwriting them",async()=>{
+    f.detail.mockResolvedValue({items:[{sequence:1,quantity:"2"},{sequence:2,quantity:"3"},{sequence:3,quantity:"1"}],pricing:{state:{items:[{sequence:1,unitCost:12.8,priceSource:"last_supply"},{sequence:2,unitCost:0,priceSource:"cmms_quote"},{sequence:3,unitCost:null}]}}});
+    const result=await requisitionEstimates(7,access,"ar");
+    expect(result.items.map(item=>item.unitCost)).toEqual([12.8,0,null]);
+    expect(result.items.map(item=>item.totalCost)).toEqual([25.6,0,null]);
+    expect(f.fetch).not.toHaveBeenCalled();
+  });
   it("does not contact CMMS when requisition access is denied",async()=>{
     f.detail.mockRejectedValue(new Error("forbidden"));
     await expect(requisitionEstimates(7,access,"ar")).rejects.toThrow("forbidden");

@@ -32,6 +32,7 @@ vi.mock("../../core/idempotency", () => ({
   ) => run(),
 }));
 vi.mock("./catalog", () => ({ catalogImageUrl: vi.fn() }));
+vi.mock("./catalog-provider", () => ({ fetchCatalogItems: vi.fn().mockResolvedValue([{ id: "CAT-31", lastSupply: { unitCost: 12, unit: "Piece", purchaseUnitCost: 12, purchaseUnit: "Piece" } }]) }));
 vi.mock("../cmms-integration/references", () => ({
   cmmsReferencesConfigured: () => false,
   readCmmsPurchaseOptions: mocks.purchaseOptions,
@@ -56,6 +57,7 @@ const command = {
 
 function stubSave({ linked = true, edit = false } = {}) {
   const before = {
+    number: "MR-1",
     id: 18,
     projectId: 1,
     taskId: null,
@@ -75,6 +77,8 @@ function stubSave({ linked = true, edit = false } = {}) {
     catalogCode: "VAL",
     itemName: line.itemName,
     unitId: line.unitId,
+    externalId: "CAT-31",
+    unitSnapshot: JSON.stringify({ code: "PCS", nameAr: "قطعة", nameEn: "Piece", nameUr: "عدد" }),
   };
   const reads = [
     [project],
@@ -82,6 +86,7 @@ function stubSave({ linked = true, edit = false } = {}) {
     [entry],
     ...(edit ? [[line]] : []),
     [{ id: line.unitId, active: true }],
+    ...(edit ? [[]] : []),
   ];
   const writtenItems = vi.fn();
   const tx = {

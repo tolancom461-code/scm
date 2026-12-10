@@ -13,6 +13,7 @@ import * as catalog from "./catalog";
 import { catalogNodeId } from "./catalog-provider";
 import { dispatchApprovedCmmsRequisition } from "../cmms-integration/purchase-delivery";
 import { requisitionEstimates } from "./estimates";
+import { syncDraftPricing } from "../cmms-integration/draft-pricing-delivery";
 
 export const materialRequisitionsRouter = router({
   estimates: requiring("materialRequisitions.print")
@@ -66,7 +67,11 @@ export const materialRequisitionsRouter = router({
     .query(({ input, ctx }) => service.detail(input.id, ctx.access!)),
   save: requiring("materialRequisitions.create")
     .input(materialRequisitionSaveInput)
-    .mutation(({ input, ctx }) => service.save(input, ctx.access!)),
+    .mutation(async ({ input, ctx }) => {
+      const result = await service.save(input, ctx.access!);
+      void syncDraftPricing(result.id).catch(() => console.error("[CMMS draft pricing] Initial sync remains queued."));
+      return result;
+    }),
   deleteDraft: requiring("materialRequisitions.create")
     .input(z.object({id: z.number().int().positive(), version: z.number().int().nonnegative(), key: z.string().uuid()}))
     .mutation(({input, ctx}) => service.deleteDraft(input, ctx.access!)),

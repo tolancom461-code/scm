@@ -14,6 +14,7 @@ import {
 } from "@shared/material-requisitions";
 import { dateInput } from "@shared/validation";
 import { CatalogPicker } from "./CatalogPicker";
+import { RequisitionPricing } from "./RequisitionPricing";
 import { ItemImage } from "./CatalogItemImage";
 import { RequisitionItemCard, type ItemDraft } from "./RequisitionItemCard";
 import { mrText, type MrKey } from "./copy";
@@ -173,7 +174,7 @@ export function MaterialRequisitions({
   const directory = trpc.materialRequisitions.directory.useQuery(),
     list = trpc.materialRequisitions.list.useQuery(applied, {
       refetchInterval: query =>
-        query.state.data?.cmmsDispatchEnabled
+        query.state.data?.rows.some(row => row.status === "draft") ? 15_000 : query.state.data?.cmmsDispatchEnabled
           ? purchaseStatusRefresh(query.state.data.rows)
           : false,
     });
@@ -523,6 +524,12 @@ export function MaterialRequisitions({
                     </dd>
                   </div>
                 </dl>
+                {row.status === "draft" && <div className="mr-pricing-summary">
+                  <button onClick={() => setViewId(row.id)}>{locale === "ar" ? "الأصناف المسعّرة" : locale === "en" ? "Priced items" : "قیمت والے آئٹمز"}: {row.pricing ? row.itemCount - row.pricing.pending : "—"}</button>
+                  <button onClick={() => setViewId(row.id)}>{locale === "ar" ? "بانتظار التسعير" : locale === "en" ? "Awaiting pricing" : "قیمت کا انتظار"}: {row.pricing?.pending ?? "—"}</button>
+                  {!row.pricing && <p>{locale === "ar" ? "احفظ المسودة لبدء التسعير." : "Save the draft to start pricing."}</p>}
+                  {row.pricing?.error && <p role="alert">{row.pricing.error}</p>}
+                </div>}
                 {row.status === "approved" && (
                   <p className="mr-integration">
                     {references.data?.configured &&
@@ -552,7 +559,8 @@ export function MaterialRequisitions({
                     can("materialRequisitions.approve") && (
                       <button
                         className="primary"
-                        disabled={approve.isPending}
+                        disabled={approve.isPending || !row.pricing?.complete}
+                        title={!row.pricing?.complete ? (locale === "ar" ? "أكمل تسعير الأصناف قبل الاعتماد؛ احفظ المسودة لبدء التسعير." : "Complete item pricing before approval; save the draft to start pricing.") : undefined}
                         onClick={() => {
                           if (
                             window.confirm(
@@ -1039,7 +1047,7 @@ export function RequisitionView({
     { id },
     {
       refetchInterval: query =>
-        query.state.data?.cmmsDispatchEnabled
+        query.state.data?.status === "draft" ? 15_000 : query.state.data?.cmmsDispatchEnabled
           ? purchaseStatusRefresh([query.state.data])
           : false,
     }
@@ -1076,7 +1084,8 @@ export function RequisitionView({
               {detail.data.status === "approved" && (
                 <p className="mr-help">{c("lockedHint")}</p>
               )}
-              <div className="mr-view-table">
+              {detail.data.pricing && <RequisitionPricing number={detail.data.number} state={detail.data.pricing.state} error={detail.data.pricing.error} items={detail.data.items} locale={locale} project={project} />}
+              <div className="mr-view-table" hidden={!!detail.data.pricing}>
                 <table className={showCmmsFields ? "mr-cmms-items" : undefined}>
                   <thead>
                     <tr>

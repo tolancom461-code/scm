@@ -7,6 +7,7 @@ import { registerDocumentDownloads } from "./documentDownloads";
 import { registerCatalogImages } from "../modules/material-requisitions/catalog-routes";
 import { registerProjectAttachmentUploads } from "../modules/project-management/attachment-routes";
 import { startCmmsPurchaseDelivery } from "../modules/cmms-integration/purchase-delivery";
+import { startDraftPricingDelivery } from "../modules/cmms-integration/draft-pricing-delivery";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -64,6 +65,7 @@ async function startServer() {
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
     startCmmsPurchaseDelivery();
+    startDraftPricingDelivery();
   });
 }
 

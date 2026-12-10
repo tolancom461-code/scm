@@ -5,6 +5,7 @@ import {
 } from "../../../drizzle/construction";
 import type { AccessContext } from "../../core/policy";
 import { approve } from "./service";
+import { priceLineKey } from "./draft-pricing";
 
 const mocks = vi.hoisted(() => ({
   database: vi.fn(),
@@ -54,6 +55,10 @@ const command = {
   locale: "en" as const,
 };
 const defaultItem = {
+  sequence: 1,
+  catalogCode: "",
+  specifications: "",
+  notes: "",
   id: 9,
   itemName: "Valve",
   leadDays: 3,
@@ -62,7 +67,10 @@ const defaultItem = {
   cmmsReviewRole: "construction_procurement_manager",
 };
 
-function stubApproval(mapped: boolean, item = defaultItem) {
+function stubApproval(mapped: boolean, item = defaultItem, pricingMode: "complete" | "pending" | "missing" = "complete") {
+  const unit = { active: true, code: "PCS", nameAr: "قطعة", nameEn: "Piece", nameUr: "عدد" };
+  const priceLine = { sequence: item.sequence, itemName: item.itemName, catalogItemId: null, catalogCode: item.catalogCode, quantity: item.quantity, unit, specifications: item.specifications, notes: item.notes };
+  const priced = { requisitionId: 8, revision: 1, cancelled: false, state: { projectName: "Water works", taskName: null, items: [{ ...priceLine, key: priceLineKey(priceLine), unitCost: pricingMode === "pending" ? null : 12, priceSource: "last_supply" }] } };
   const project = {
     id: 1,
     name: "Water works",
@@ -88,8 +96,10 @@ function stubApproval(mapped: boolean, item = defaultItem) {
     [requisition],
     [project],
     [requisition],
-    [{ item, unit: { active: true }, catalog: null }],
+    [{ item, unit, catalog: null }],
+    pricingMode === "missing" ? [] : [priced],
     [{ name: "Creator" }],
+    [priced],
   ];
   const writes: { table: unknown; values: Record<string, unknown> }[] = [];
   const tx = {
@@ -110,6 +120,11 @@ function stubApproval(mapped: boolean, item = defaultItem) {
 }
 
 describe("CMMS requisition approval", () => {
+  it.each(["missing", "pending"] as const)("blocks approval on the server when draft pricing is %s", async mode => {
+    const writes = stubApproval(true, defaultItem, mode);
+    await expect(approve(command, approver)).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("Complete pricing") });
+    expect(writes).toEqual([]);
+  });
   beforeEach(() => {
     mocks.configured.mockReset().mockReturnValue(true);
     mocks.purchaseOptions.mockReset().mockResolvedValue({

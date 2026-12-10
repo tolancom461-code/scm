@@ -18,6 +18,7 @@ import type { GanttPaletteId } from "../shared/gantt-colors";
 import type { HolidayRange } from "../shared/work-calendar";
 import type { WorkOrderDocument, WorkOrderKind } from "../shared/work-orders";
 import type { TaskWorkCrew } from "../shared/work-crews";
+import type { DraftPricingState } from "../shared/draft-pricing";
 import { users } from "./schema";
 export const constructionProjects = mysqlTable(
   "pm_projects",
@@ -234,6 +235,20 @@ export const materialRequisitions = mysqlTable(
     index("pm_material_req_cmms_due_idx").on(t.cmmsDispatchNextAt),
   ]
 );
+
+// Durable pricing outbox. No FK: a cancelled tombstone must survive draft deletion.
+export const requisitionPricing = mysqlTable("pm_requisition_pricing", {
+  requisitionId: int("requisition_id").primaryKey(),
+  number: varchar("number", { length: 50 }).notNull(),
+  revision: int("revision").notNull(),
+  state: json("state").$type<DraftPricingState>().notNull(),
+  cancelled: boolean("cancelled").notNull().default(false),
+  sourceId: varchar("source_id", { length: 64 }),
+  nextAt: timestamp("next_at"),
+  leaseId: varchar("lease_id", { length: 36 }),
+  error: varchar("error", { length: 500 }),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, t => [index("pm_req_pricing_due_idx").on(t.nextAt)]);
 
 export const materialRequisitionItems = mysqlTable(
   "pm_material_requisition_items",

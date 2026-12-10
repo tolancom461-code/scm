@@ -371,3 +371,10 @@
   }
 }
 .mr-module button.mr-delete-draft { color: #b91c1c; border-color: #efb4b4; }
+.mr-pricing { display: grid; gap: 16px; }
+.mr-pricing-group { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; min-width: 0; }
+.mr-pricing-group.priced h3 { color: #15803d; }
+.mr-pricing-group.pending h3 { color: #a16207; }
+.mr-price-source { display: block; color: #64748b; }
+.mr-pricing-summary { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.mr-pricing-summary p { width: 100%; margin: 0; }
