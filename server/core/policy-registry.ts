@@ -22,10 +22,17 @@ export const routePolicies: Record<string, RoutePolicy> = {
   "projectManagement.linkCmmsLocation": { any: ["pm.edit"] },
   "projectManagement.action": { any: ["pm.submit", "pm.review", "pm.start"] },
   "projectManagement.saveTask": { any: ["pm.tasks.manage"] },
+  "cmmsReferences.workTeams": { any: ["pm.tasks.manage"] },
+  "projectManagement.saveTaskWorkCrews": { any: ["pm.tasks.manage"] },
   "projectManagement.saveEmployee": { any: ["pm.employees.manage"] },
   "projectManagement.saveStatus": { any: ["pm.statuses.manage"] },
   "cmmsReferences.status": {
-    any: ["pm.create", "pm.edit", "materialRequisitions.create", "materialRequisitions.approve"],
+    any: [
+      "pm.create",
+      "pm.edit",
+      "materialRequisitions.create",
+      "materialRequisitions.approve",
+    ],
   },
   "cmmsReferences.sites": { any: ["pm.create", "pm.edit"] },
   "cmmsReferences.sections": { any: ["pm.create", "pm.edit"] },

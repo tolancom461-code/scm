@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { workCrewSelection } from "../../../shared/work-crews";
 import { router } from "../../_core/trpc";
 import { requiring } from "../../core/permissions";
 import {
@@ -20,6 +21,19 @@ import {
   taskMaterialSummary,
 } from "../material-requisitions/service";
 export const projectManagementRouter = router({
+  saveTaskWorkCrews: requiring("pm.tasks.manage")
+    .input(
+      z.object({
+        key: z.string().uuid(),
+        projectId: z.number().int().positive(),
+        taskId: z.number().int().positive(),
+        version: z.number().int().nonnegative(),
+        workCrews: workCrewSelection,
+      })
+    )
+    .mutation(({ input, ctx }) =>
+      service.saveTaskWorkCrews(input, ctx.access!)
+    ),
   listView: requiring("pm.view")
     .input(projectListInput)
     .query(({ input, ctx }) => projectListView(ctx.access!, input)),

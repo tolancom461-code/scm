@@ -25,6 +25,7 @@ import { MaterialRequisitionForm } from "../material-requisitions/MaterialRequis
 import { mrText } from "../material-requisitions/copy";
 import { TaskMaterialPanel } from "../project-management/TaskMaterialProgress";
 import { WorkOrderDialog } from "../work-orders/WorkOrderActions";
+import { WorkCrewDialog } from "../project-management/WorkCrewDialog";
 import { TaskDependencyPanel } from "./TaskDependencyPanel";
 import { useGanttReview } from "./useGanttReview";
 import {
@@ -133,10 +134,7 @@ const emptyDirectory: GanttOutputs["portfolioDirectory"] = [];
 function projectTimelineDates(
   project: Pick<
     Detail["project"],
-    | "plannedStartDate"
-    | "plannedEndDate"
-    | "actualStartDate"
-    | "actualEndDate"
+    "plannedStartDate" | "plannedEndDate" | "actualStartDate" | "actualEndDate"
   >
 ) {
   return {
@@ -859,6 +857,7 @@ function ScopedGanttModule({
     [materialTaskId, setMaterialTaskId] = useState<number | null>(null),
     [workOrderTaskId, setWorkOrderTaskId] = useState<number | null>(null),
     [dependencyTaskId, setDependencyTaskId] = useState<number | null>(null),
+    [crewTaskId, setCrewTaskId] = useState<number | null>(null),
     [waitingForStudioSave, setWaitingForStudioSave] = useState(false),
     [openingRequisition, setOpeningRequisition] = useState(false);
   const detail = trpc.gantt.detail.useQuery(
@@ -1263,7 +1262,11 @@ function ScopedGanttModule({
     }
     if (message.type === "pscm:open-work-order") {
       const taskId = message.taskId;
-      if (canView && Number.isSafeInteger(taskId) && detail.data?.tasks.some(task => task.id === taskId))
+      if (
+        canView &&
+        Number.isSafeInteger(taskId) &&
+        detail.data?.tasks.some(task => task.id === taskId)
+      )
         runAfterStudioSave(() => setWorkOrderTaskId(taskId));
       return;
     }
@@ -1286,6 +1289,17 @@ function ScopedGanttModule({
         detail.data?.tasks.some(task => task.id === taskId)
       )
         runAfterStudioSave(() => setDependencyTaskId(taskId));
+      return;
+    }
+    if (message.type === "pscm:task-work-crews") {
+      const taskId = message.taskId;
+      if (
+        canEdit &&
+        Number.isSafeInteger(taskId) &&
+        detail.data?.project.status === "active" &&
+        detail.data.tasks.some(task => task.id === taskId)
+      )
+        runAfterStudioSave(() => setCrewTaskId(taskId));
       return;
     }
     if (message.type === "pscm:task-execution-request") {
@@ -1621,6 +1635,18 @@ function ScopedGanttModule({
           permissions={user.permissions}
           locale={locale}
           onClose={() => setWorkOrderTaskId(null)}
+        />
+      )}
+      {crewTaskId !== null && (
+        <WorkCrewDialog
+          projectId={projectId}
+          taskId={crewTaskId}
+          locale={locale}
+          close={() => setCrewTaskId(null)}
+          saved={() => {
+            setCrewTaskId(null);
+            refreshed();
+          }}
         />
       )}
       {materialTaskId !== null && (

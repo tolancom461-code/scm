@@ -2302,8 +2302,9 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     const color=taskId?portfolioColorButton(project,taskId,palette?.color??project?.color,true):'';
     const workOrder=allowWorkOrders&&taskId
       ?'<button type="button" class="button compact" data-work-order="'+taskId+'">'+esc(portfolioCopy('أمر التشغيل','Work order','ورک آرڈر'))+'</button>':'';
-    taskContextActions.innerHTML=requisition+workOrder+color;
-    taskContextActions.hidden=!requisition&&!color&&!workOrder;
+    const crews=taskId&&!readOnly?'<button type="button" class="button compact" data-work-crews="'+taskId+'">'+esc(portfolioCopy('فرق العمل والعمال','Work teams and workers','ٹیمیں اور کارکن'))+'</button>':'';
+    taskContextActions.innerHTML=requisition+workOrder+color+crews;
+    taskContextActions.hidden=!requisition&&!color&&!workOrder&&!crews;
     taskContextError.hidden=true;
     taskContextError.textContent='';
   }
@@ -3138,6 +3139,11 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     }
     const requisition=event.target.closest('[data-requisition]');
     const workOrder=event.target.closest('[data-work-order]');
+    const crews=event.target.closest('[data-work-crews]');
+    if(crews&&!readOnly){
+      if(!mayUseTaskContextActions()||!mayLeaveActiveInteraction())return;
+      sendToHost('pscm:task-work-crews',{taskId:Number(crews.dataset.workCrews)});return;
+    }
     if(workOrder&&allowWorkOrders){
       if(!mayUseTaskContextActions()||!mayLeaveActiveInteraction())return;
       sendToHost('pscm:open-work-order',{taskId:Number(workOrder.dataset.workOrder)});return;

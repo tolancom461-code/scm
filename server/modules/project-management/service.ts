@@ -1,4 +1,6 @@
 import { TRPCError } from "@trpc/server";
+import { validateTaskWorkCrews } from "./work-crews";
+import type { WorkCrewSelection } from "../../../shared/work-crews";
 import {
   and,
   eq,
@@ -514,6 +516,10 @@ export async function saveTask(
         startDate: input.startDate,
         endDate: input.endDate,
         priority: input.priority,
+        workCrews: await validateTaskWorkCrews(
+          input.workCrews,
+          original?.workCrews
+        ),
         level,
         updatedAt: new Date(),
       };
@@ -594,6 +600,57 @@ export async function saveTask(
         after: { ...data, id, employeeIds: input.employeeIds },
       });
       return { id: id! };
+    })
+  );
+}
+export async function saveTaskWorkCrews(
+  input: {
+    key: string;
+    projectId: number;
+    taskId: number;
+    version: number;
+    workCrews: WorkCrewSelection;
+  },
+  a: AccessContext
+) {
+  return (await database()).transaction(tx =>
+    once(tx, a.user.id, "pm.task.workCrews", input.key, input, async () => {
+      requirePermission(a, "pm.tasks.manage");
+      const project = await lockedProject(tx, input.projectId, a);
+      if (project.status !== "active")
+        invalid(
+          "ابدأ تنفيذ المشروع قبل تعديل فرق العمل / Start the project before assigning teams"
+        );
+      const [task] = await tx
+        .select()
+        .from(s.projectTasks)
+        .where(
+          and(
+            eq(s.projectTasks.id, input.taskId),
+            eq(s.projectTasks.projectId, project.id)
+          )
+        )
+        .for("update");
+      if (!task) throw new DomainError("NOT_FOUND");
+      if (task.version !== input.version) throw new DomainError("CONFLICT");
+      const workCrews = await validateTaskWorkCrews(
+        input.workCrews,
+        task.workCrews
+      );
+      await tx
+        .update(s.projectTasks)
+        .set({ workCrews, version: task.version + 1, updatedAt: new Date() })
+        .where(eq(s.projectTasks.id, task.id));
+      await touchGanttStudioStates(tx, [project.id], a.user.id);
+      await recordChange(tx, {
+        actorId: a.user.id,
+        action: "pm.task.workCrews",
+        entityType: "pm_project",
+        entityId: project.id,
+        before: { taskId: task.id, workCrews: task.workCrews },
+        after: { taskId: task.id, workCrews },
+      });
+      return { id: task.id };
     })
   );
 }

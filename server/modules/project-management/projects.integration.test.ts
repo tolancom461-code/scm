@@ -460,6 +460,7 @@ describe.runIf(process.env.SCM_INTEGRATION === "1")(
           key: key(),
           ...task,
           ...change,
+          workCrews: undefined,
           priority: (change.priority ?? task.priority) as
             | "critical"
             | "high"

@@ -17,6 +17,7 @@ import {
 import type { GanttPaletteId } from "../shared/gantt-colors";
 import type { HolidayRange } from "../shared/work-calendar";
 import type { WorkOrderDocument, WorkOrderKind } from "../shared/work-orders";
+import type { TaskWorkCrew } from "../shared/work-crews";
 import { users } from "./schema";
 export const constructionProjects = mysqlTable(
   "pm_projects",
@@ -126,6 +127,7 @@ export const projectTasks = mysqlTable(
     startDate: varchar("start_date", { length: 10 }).notNull(),
     endDate: varchar("end_date", { length: 10 }).notNull(),
     priority: varchar("priority", { length: 20 }).notNull().default("medium"),
+    workCrews: json("work_crews").$type<TaskWorkCrew[]>(),
     ganttColor: varchar("gantt_color", { length: 7 }),
     level: int("level").notNull(),
     version: int("version").notNull().default(0),

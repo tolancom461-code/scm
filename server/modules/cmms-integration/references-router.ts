@@ -8,11 +8,15 @@ import {
   readCmmsPurchaseOptions,
   readCmmsSections,
   readCmmsSites,
+  readCmmsWorkTeams,
 } from "./references";
 
 const localized = z.object({ locale: cmmsReferenceLocale.optional() });
 
 export const cmmsReferencesRouter = router({
+  workTeams: protectedProcedure
+    .input(localized.optional())
+    .query(({ input }) => readCmmsWorkTeams(input?.locale)),
   status: protectedProcedure.query(() => ({
     configured: cmmsReferencesConfigured(),
   })),

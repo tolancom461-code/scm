@@ -1,5 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { workCrewDirectory } from "../../../shared/work-crews";
 
 export const cmmsReferenceId = z.number().int().positive().max(2_147_483_647);
 export const cmmsReferenceLocale = z.enum(["ar", "en", "ur"]);
@@ -9,7 +10,8 @@ type ReferenceType =
   | "sections"
   | "assets"
   | "purchaseOptions"
-  | "projectLocation";
+  | "projectLocation"
+  | "workTeams";
 
 const name = z
   .string()
@@ -185,6 +187,10 @@ async function readReferences<T>(
 
 export function readCmmsSites(locale: Locale = "ar") {
   return readReferences("sites", referenceList, locale);
+}
+
+export function readCmmsWorkTeams(locale: Locale = "ar") {
+  return readReferences("workTeams", workCrewDirectory, locale);
 }
 
 export function readCmmsSections(siteId: number, locale: Locale = "ar") {

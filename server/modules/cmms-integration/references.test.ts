@@ -7,6 +7,7 @@ import {
   readCmmsPurchaseOptions,
   readCmmsSections,
   readCmmsSites,
+  readCmmsWorkTeams,
 } from "./references";
 
 const endpoint = "https://cmms.example/api/v1/pscm/references";
@@ -25,6 +26,36 @@ describe("CMMS reference data", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+  it("reads work teams through the existing authenticated reference endpoint", async () => {
+    fetchMock.mockResolvedValue(
+      Response.json([
+        { id: 1, name: "سباكة", members: [{ id: 11, name: "عامل" }] },
+      ])
+    );
+    expect(await readCmmsWorkTeams()).toEqual([
+      { id: 1, name: "سباكة", members: [{ id: 11, name: "عامل" }] },
+    ]);
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain("type=workTeams");
+    expect(options?.headers).toMatchObject({
+      Authorization: `Bearer ${token}`,
+    });
+    fetchMock.mockResolvedValue(
+      Response.json([
+        {
+          id: 1,
+          name: "سباكة",
+          members: [
+            { id: 11, name: "عامل" },
+            { id: 11, name: "مكرر" },
+          ],
+        },
+      ])
+    );
+    await expect(readCmmsWorkTeams()).rejects.toMatchObject({
+      code: "BAD_GATEWAY",
+    });
   });
 
   it("does not activate until the reference endpoint and its token are configured", async () => {

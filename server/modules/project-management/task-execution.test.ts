@@ -65,6 +65,9 @@ function taskFixture(
     endDate: "2026-11-16",
     statusId: 1,
     priority: "medium",
+    workCrews: [
+      { teamId: 1, teamName: "سباكة", members: [{ id: 11, name: "عامل" }] },
+    ],
   };
   const parent = {
     ...task,
@@ -148,6 +151,7 @@ function taskFixture(
         taskInput.parse({
           ...task,
           key: crypto.randomUUID(),
+          workCrews: undefined,
           statusId,
           name,
           employeeIds: [employee.id],
@@ -243,6 +247,9 @@ describe("Project task execution dates", () => {
       vi.setSystemTime(new Date("2026-11-18T12:00:00Z"));
       await task.save(2, "Renamed task");
       const afterEdit = await task.read();
+      expect(afterEdit.workCrews).toEqual([
+        { teamId: 1, teamName: "سباكة", members: [{ id: 11, name: "عامل" }] },
+      ]);
       expect(afterEdit).toMatchObject({
         name: "Renamed task",
         actualStartDate: "2026-11-13",

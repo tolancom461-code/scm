@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { workCrewSelection } from "./work-crews";
 import { dateInput } from "./validation";
 import { ganttColorInput, ganttPaletteInput } from "./gantt-colors";
 const id = z.number().int().positive();
@@ -121,6 +122,7 @@ export const taskInput = z
     startDate: dateInput,
     endDate: dateInput,
     priority: z.enum(["critical", "high", "medium", "low"]),
+    workCrews: workCrewSelection.optional(),
     employeeIds: z
       .array(id)
       .min(1)

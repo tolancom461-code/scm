@@ -176,6 +176,9 @@ it("rolls up descendant execution dates and excludes cancelled tasks from ancest
       startDate: plannedStart,
       endDate: plannedEnd,
       priority: "medium",
+      workCrews: [
+        { teamId: 1, teamName: "سباكة", members: [{ id: 11, name: "عامل" }] },
+      ],
       level,
       version: 0,
     });
@@ -251,6 +254,9 @@ it("rolls up descendant execution dates and excludes cancelled tasks from ancest
     edited: true,
   });
   expect(edited.state.tasks[2].name).toBe("Renamed child");
+  expect(fixture.tasks.get(3)?.workCrews).toEqual([
+    { teamId: 1, teamName: "سباكة", members: [{ id: 11, name: "عامل" }] },
+  ]);
   for (const task of edited.state.tasks.slice(0, 3))
     expect(task.actualStart).toBe("2026-11-17");
 

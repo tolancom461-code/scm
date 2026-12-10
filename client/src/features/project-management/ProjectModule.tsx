@@ -40,6 +40,8 @@ import { HolidayCalendar } from "./HolidayCalendar";
 import { ProjectMaterialCosts } from "./ProjectMaterialCosts";
 import { TaskMaterialTrigger } from "./TaskMaterialProgress";
 import { WorkOrderButton } from "../work-orders/WorkOrderActions";
+import { WorkCrewPicker } from "./WorkCrewPicker";
+import { crewSelection } from "@shared/work-crews";
 import {
   ProjectListView,
   type ProjectListTaskSelection,
@@ -2402,6 +2404,7 @@ function TaskForm({
       endDate: row?.endDate ?? parent?.endDate ?? businessDate(),
       priority: row?.priority ?? "medium",
       employeeIds: row?.employeeIds ?? [],
+      workCrews: crewSelection(row?.workCrews),
     }),
     [savedTask, setSavedTask] = useState(row),
     [addingStatus, setAddingStatus] = useState(false),
@@ -2531,6 +2534,7 @@ function TaskForm({
             saveInFlight.current ||
             status.isPending ||
             !form.employeeIds.length ||
+            form.workCrews.some(team => !team.memberIds.length) ||
             !form.statusId
           )
             return;
@@ -2732,6 +2736,16 @@ function TaskForm({
             ))
           )}
         </fieldset>
+        <WorkCrewPicker
+          value={form.workCrews}
+          snapshots={row?.workCrews}
+          locale={locale}
+          canEdit={canManage}
+          disabled={inputsDisabled}
+          onChange={workCrews =>
+            setForm(current => ({ ...current, workCrews }))
+          }
+        />
         {formError && (
           <p role="alert" className="pm-notice">
             {formError}
@@ -2745,6 +2759,7 @@ function TaskForm({
                 taskBusy ||
                 status.isPending ||
                 !form.employeeIds.length ||
+                form.workCrews.some(team => !team.memberIds.length) ||
                 !form.statusId
               }
             >

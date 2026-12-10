@@ -1,0 +1,1 @@
+ALTER TABLE `pm_tasks` ADD `work_crews` json;
