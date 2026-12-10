@@ -70,6 +70,8 @@ export const routePolicies: Record<string, RoutePolicy> = {
   },
   "materialRequisitions.list": { any: ["materialRequisitions.view"] },
   "materialRequisitions.detail": { any: ["materialRequisitions.view"] },
+  "materialRequisitions.estimates": { any: ["materialRequisitions.print"] },
+  "materialRequisitions.deleteDraft": { any: ["materialRequisitions.create"] },
   "materialRequisitions.save": { any: ["materialRequisitions.create"] },
   "materialRequisitions.approve": { any: ["materialRequisitions.approve"] },
   "materialRequisitions.saveUnit": {
