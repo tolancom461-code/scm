@@ -51,6 +51,39 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("Draft requisition pricing", () => {
+  it("retains the receipt on re-save and approval but starts fresh for a changed item", async () => {
+    vi.mocked(fetchCatalogItems).mockResolvedValue(catalog(0));
+    const first = await prepareDraftPricing([lines[0]], "P", null);
+    const key = first.items[0].key;
+    const receivedAt = "2026-12-12T08:00:00Z";
+    const pending = mergeDraftQuotes(first, {
+      revision: 1,
+      arrivals: [{ key, receivedAt }],
+      items: [],
+    });
+    const saved = await prepareDraftPricing([lines[0]], "P", "Task", pending);
+    expect(saved.items[0].cmmsReceivedAt).toBe(receivedAt);
+    const pricedAt = "2026-12-12T08:10:00Z";
+    const priced = mergeDraftQuotes(saved, {
+      revision: 2,
+      arrivals: [{ key, receivedAt }],
+      items: [{ key, unitCost: 5, pricedAt, pricedBy: "M" }],
+    });
+    const final = await prepareDraftPricing([lines[0]], "P", null, priced);
+    assertDraftPriced(final, [lines[0]]);
+    expect(final.items[0]).toMatchObject({
+      cmmsReceivedAt: receivedAt,
+      pricedAt,
+    });
+    const updated = await prepareDraftPricing(
+      [{ ...lines[0], quantity: "5" }],
+      "P",
+      null,
+      final
+    );
+    expect(updated.items[0].cmmsReceivedAt).toBeUndefined();
+    expect(updated.items[0].pricedAt).toBeUndefined();
+  });
   it("splits 15 items into 6 historical estimates and 9 pending, then completes them one by one", async () => {
     vi.mocked(fetchCatalogItems).mockResolvedValue(catalog());
     let state = await prepareDraftPricing(lines, "مشروع", "مهمة");

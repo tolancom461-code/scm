@@ -947,7 +947,7 @@ export async function deleteDraft(input: {id: number; version: number; key: stri
     if (!row) throw new DomainError("NOT_FOUND");
     if (row.status !== "draft" || row.approvedAt || row.externalPurchaseRequestNumber || row.externalStatus || row.cmmsDispatchNextAt || row.cmmsDispatchLeaseId) invalid(lockedMessage);
     if (row.version !== input.version) throw new DomainError("CONFLICT");
-    await closeDraftPricing(tx, row.id);
+    await closeDraftPricing(tx, row.id, access.user.id);
     await tx.delete(s.materialRequisitionItems).where(eq(s.materialRequisitionItems.requisitionId, row.id));
     await tx.delete(s.materialRequisitions).where(eq(s.materialRequisitions.id, row.id));
     await recordChange(tx, {actorId: access.user.id, action: "materialRequisition.deleted", entityType: "pm_material_requisition", entityId: row.id, before: row, after: null});
@@ -1132,7 +1132,7 @@ export async function save(
         await tx
           .insert(s.materialRequisitionItems)
           .values(values.map(value => ({ ...value, requisitionId: id! })));
-        const pricingFields = { number: requestNumber!, revision: (previousPricing?.revision ?? 0) + 1, state: pricingState, cancelled: false, leaseId: null, nextAt: new Date(), error: null, updatedAt: new Date() };
+        const pricingFields = { number: requestNumber!, revision: (previousPricing?.revision ?? 0) + 1, state: { ...pricingState, syncRequestedBy: access.user.id }, cancelled: false, leaseId: null, nextAt: new Date(), error: null, updatedAt: new Date() };
         if (previousPricing) await tx.update(s.requisitionPricing).set(pricingFields).where(eq(s.requisitionPricing.requisitionId, id!));
         else await tx.insert(s.requisitionPricing).values({ requisitionId: id!, ...pricingFields });
         await recordChange(tx, {
@@ -1294,7 +1294,7 @@ export async function approve(
           .update(s.materialRequisitions)
           .set(after)
           .where(eq(s.materialRequisitions.id, row.id));
-        await closeDraftPricing(tx, row.id);
+        await closeDraftPricing(tx, row.id, access.user.id);
         await recordChange(tx, {
           actorId: access.user.id,
           action: "materialRequisition.approved",

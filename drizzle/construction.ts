@@ -241,7 +241,7 @@ export const requisitionPricing = mysqlTable("pm_requisition_pricing", {
   requisitionId: int("requisition_id").primaryKey(),
   number: varchar("number", { length: 50 }).notNull(),
   revision: int("revision").notNull(),
-  state: json("state").$type<DraftPricingState>().notNull(),
+  state: json("state").$type<DraftPricingState & { syncRequestedBy?: number }>().notNull(),
   cancelled: boolean("cancelled").notNull().default(false),
   sourceId: varchar("source_id", { length: 64 }),
   nextAt: timestamp("next_at"),

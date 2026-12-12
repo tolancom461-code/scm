@@ -121,20 +121,31 @@ export function pricingView(
 ) {
   return row
     ? {
-        state: row.state,
-        error: row.error,
+        state: {
+          projectName: row.state.projectName,
+          taskName: row.state.taskName,
+          items: row.state.items.map(
+            ({ pricedBy: _by, sentAt: _sent, ...line }) => line
+          ),
+        },
+        serverNow: Date.now(),
         pending: row.state.items.filter(item => item.unitCost === null).length,
         complete: pricingComplete(row.state),
       }
     : null;
 }
-export async function closeDraftPricing(tx: Transaction, id: number) {
+export async function closeDraftPricing(
+  tx: Transaction,
+  id: number,
+  actorId: number
+) {
   const row = await readPricing(tx, id, true);
   if (row)
     await tx
       .update(requisitionPricing)
       .set({
         cancelled: true,
+        state: { ...row.state, syncRequestedBy: actorId },
         revision: row.revision + 1,
         nextAt: new Date(),
         leaseId: null,

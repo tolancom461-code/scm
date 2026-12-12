@@ -375,6 +375,20 @@
 .mr-pricing-group { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; min-width: 0; }
 .mr-pricing-group.priced h3 { color: #15803d; }
 .mr-pricing-group.pending h3 { color: #a16207; }
-.mr-price-source { display: block; color: #64748b; }
+.mr-price-time {
+  display: inline-block;
+  max-width: 16rem;
+  width: max-content;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: .85rem;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+.mr-price-time.waiting { color: #954307; background: #fff4d8; }
+.mr-price-time.done { color: #14613f; background: #e8f8ee; }
+.mr-price-time.neutral { color: #52647a; background: #f1f5f9; }
 .mr-pricing-summary { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .mr-pricing-summary p { width: 100%; margin: 0; }

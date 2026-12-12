@@ -1,6 +1,9 @@
+import { useEffect, useState } from "react";
 import type { Locale } from "@/lib/i18n";
 import type { DraftPricingState } from "@shared/draft-pricing";
 import { ItemImage } from "./CatalogItemImage";
+import { pricingDuration } from "./pricing-duration";
+export type PricingGroup = "all" | "priced" | "pending";
 type Item = {
   sequence: number;
   itemName: string;
@@ -19,14 +22,16 @@ export function RequisitionPricing({
   state,
   items,
   locale,
-  error,
+  clockOffset = 0,
   project,
+  group = "all",
 }: {
   number: string;
   state: DraftPricingState;
   items: Item[];
   locale: Locale;
-  error?: string | null;
+  clockOffset?: number;
+  group?: PricingGroup;
   project?: {
     cmmsSiteName?: string | null;
     cmmsSectionName?: string | null;
@@ -41,6 +46,17 @@ export function RequisitionPricing({
       { minimumFractionDigits: 2, maximumFractionDigits: 4 }
     );
   const prices = new Map(state.items.map(item => [item.sequence, item]));
+  // One local clock for the visible queue. No extra polling or writes.
+  const ticking = group !== "priced" && state.items.some(
+    item => item.unitCost === null && item.cmmsReceivedAt
+  );
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!ticking) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [ticking]);
   return (
     <section className="mr-pricing">
       <p className="mr-help">
@@ -50,8 +66,7 @@ export function RequisitionPricing({
           "ٹیکس سے پہلے ریال میں تخمینی قیمتیں؛ مکمل قیمت کے بعد دستی منظوری۔"
         )}
       </p>
-      {error && <p role="alert">{error}</p>}
-      {[true, false].map(priced => {
+      {(group === "priced" ? [true] : group === "pending" ? [false] : [true, false]).map(priced => {
         const group = items.filter(
           item => (prices.get(item.sequence)?.unitCost != null) === priced
         );
@@ -86,6 +101,7 @@ export function RequisitionPricing({
                           "تخمینی لاگت"
                         ),
                         t("إجمالي التكلفة", "Total", "کل"),
+                        t("مدة التسعير", "Pricing time", "قیمت لگانے کا وقت"),
                         t("المواصفات", "Specifications", "تفصیلات"),
                         t("ملاحظات", "Notes", "نوٹس"),
                         t("تاريخ الاحتياج", "Need date", "ضرورت کی تاریخ"),
@@ -97,6 +113,7 @@ export function RequisitionPricing({
                   <tbody>
                     {group.map(item => {
                       const price = prices.get(item.sequence);
+                      const duration = price && pricingDuration(price, now + clockOffset, locale);
                       return (
                         <tr key={item.sequence}>
                           <td>{item.sequence}</td>
@@ -147,15 +164,6 @@ export function RequisitionPricing({
                                 : {item.cmmsReviewRoleName ?? "—"}
                               </p>
                             </details>
-                            {price?.priceSource === "cmms_quote" && (
-                              <small className="mr-price-source">
-                                {t(
-                                  "تسعير CMMS",
-                                  "CMMS estimate",
-                                  "CMMS تخمینہ"
-                                )}
-                              </small>
-                            )}
                           </td>
                           <td>
                             <bdi>{item.quantity}</bdi>
@@ -176,6 +184,13 @@ export function RequisitionPricing({
                             {price?.unitCost == null
                               ? ""
                               : money(Number(item.quantity) * price.unitCost)}
+                          </td>
+                          <td>
+                            {duration && (
+                              <span className={`mr-price-time ${duration.kind}`}>
+                                {duration.label}
+                              </span>
+                            )}
                           </td>
                           <td>{item.specifications}</td>
                           <td>{item.notes}</td>
@@ -207,7 +222,7 @@ export function RequisitionPricing({
                             )
                           )}
                         </td>
-                        <td colSpan={3} />
+                        <td colSpan={4} />
                       </tr>
                     </tfoot>
                   )}

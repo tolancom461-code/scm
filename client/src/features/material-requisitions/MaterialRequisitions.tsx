@@ -14,7 +14,7 @@ import {
 } from "@shared/material-requisitions";
 import { dateInput } from "@shared/validation";
 import { CatalogPicker } from "./CatalogPicker";
-import { RequisitionPricing } from "./RequisitionPricing";
+import { RequisitionPricing, type PricingGroup } from "./RequisitionPricing";
 import { ItemImage } from "./CatalogItemImage";
 import { RequisitionItemCard, type ItemDraft } from "./RequisitionItemCard";
 import { mrText, type MrKey } from "./copy";
@@ -152,6 +152,7 @@ export function MaterialRequisitions({
       taskId?: number | null;
     } | null>(null),
     [viewId, setViewId] = useState(0);
+  const [viewGroup, setViewGroup] = useState<PricingGroup>("all");
   const [filterName, setFilterName] = useState(""),
     [grouped, setGrouped] = useState(false);
   const filterKey = `pscm-mr-filters-${user.id ?? "local"}`;
@@ -525,10 +526,9 @@ export function MaterialRequisitions({
                   </div>
                 </dl>
                 {row.status === "draft" && <div className="mr-pricing-summary">
-                  <button onClick={() => setViewId(row.id)}>{locale === "ar" ? "الأصناف المسعّرة" : locale === "en" ? "Priced items" : "قیمت والے آئٹمز"}: {row.pricing ? row.itemCount - row.pricing.pending : "—"}</button>
-                  <button onClick={() => setViewId(row.id)}>{locale === "ar" ? "بانتظار التسعير" : locale === "en" ? "Awaiting pricing" : "قیمت کا انتظار"}: {row.pricing?.pending ?? "—"}</button>
+                  <button disabled={!row.pricing} onClick={() => { setViewGroup("priced"); setViewId(row.id); }}>{locale === "ar" ? "الأصناف المسعّرة" : locale === "en" ? "Priced items" : "قیمت والے آئٹمز"}: {row.pricing ? row.itemCount - row.pricing.pending : "—"}</button>
+                  <button disabled={!row.pricing} onClick={() => { setViewGroup("pending"); setViewId(row.id); }}>{locale === "ar" ? "بانتظار التسعير" : locale === "en" ? "Awaiting pricing" : "قیمت کا انتظار"}: {row.pricing?.pending ?? "—"}</button>
                   {!row.pricing && <p>{locale === "ar" ? "احفظ المسودة لبدء التسعير." : "Save the draft to start pricing."}</p>}
-                  {row.pricing?.error && <p role="alert">{row.pricing.error}</p>}
                 </div>}
                 {row.status === "approved" && (
                   <p className="mr-integration">
@@ -540,7 +540,7 @@ export function MaterialRequisitions({
                   </p>
                 )}
                 <div className="mr-actions">
-                  <button onClick={() => setViewId(row.id)}>{c("view")}</button>
+                  <button onClick={() => { setViewGroup("all"); setViewId(row.id); }}>{c("view")}</button>
                   {row.status === "draft" &&
                     can("materialRequisitions.create") && (
                       <button
@@ -633,6 +633,7 @@ export function MaterialRequisitions({
       {viewId > 0 && (
         <RequisitionView
           id={viewId}
+          group={viewGroup}
           locale={locale}
           close={() => setViewId(0)}
         />
@@ -1036,10 +1037,12 @@ export function RequisitionView({
   id,
   locale,
   close,
+  group = "all",
 }: {
   id: number;
   locale: Locale;
   close: () => void;
+  group?: PricingGroup;
 }) {
   const c = (key: MrKey) => mrText(locale, key);
   const references = trpc.cmmsReferences.status.useQuery();
@@ -1084,7 +1087,17 @@ export function RequisitionView({
               {detail.data.status === "approved" && (
                 <p className="mr-help">{c("lockedHint")}</p>
               )}
-              {detail.data.pricing && <RequisitionPricing number={detail.data.number} state={detail.data.pricing.state} error={detail.data.pricing.error} items={detail.data.items} locale={locale} project={project} />}
+              {detail.data.pricing && (
+                <RequisitionPricing
+                  number={detail.data.number}
+                  state={detail.data.pricing.state}
+                  clockOffset={detail.data.pricing.serverNow - detail.dataUpdatedAt}
+                  items={detail.data.items}
+                  locale={locale}
+                  project={project}
+                  group={group}
+                />
+              )}
               <div className="mr-view-table" hidden={!!detail.data.pricing}>
                 <table className={showCmmsFields ? "mr-cmms-items" : undefined}>
                   <thead>
