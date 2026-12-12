@@ -108,6 +108,20 @@ function assertTaskDateLocks(
     invalid(`نهاية المهمة «${old.name}» مقفلة. افتح القفل أولًا.`);
 }
 
+// The database owns the policy for existing links, including lag edits.
+// Do not let a stale editor snapshot opt an old relation in or out.
+function syncEndpointsFor(
+  type: GanttLink["type"],
+  sameProject: boolean,
+  existing?: { syncEndpoints?: boolean }
+) {
+  return (
+    sameProject &&
+    (type === "SS" || type === "FF") &&
+    (!existing || existing.syncEndpoints === true)
+  );
+}
+
 function assertAcyclicLinks(
   links: readonly { fromTaskId: number; toTaskId: number }[]
 ) {
@@ -314,6 +328,7 @@ async function readDetail(
     toTaskId: link.toTaskId,
     type: link.type as GanttLink["type"],
     lagDays: link.lagDays,
+    syncEndpoints: link.syncEndpoints,
   }));
   let analysis;
   try {
@@ -1184,24 +1199,46 @@ export async function saveStudioState(
             level: depthOf(task.id),
           });
         }
+        // The studio submits the whole chart. Only a changed boundary or
+        // reparenting can require an expansion, never an unrelated old gap.
+        const previousTask = (id: string) =>
+          existingById.get(dbIdByStudio.get(id) ?? 0);
+        const children = new Map<string, string[]>();
         for (const task of [...input.state.tasks].sort(
           (left, right) => depthOf(right.id) - depthOf(left.id)
         )) {
           if (!task.parentId) continue;
           const child = desired.get(task.id)!;
+          if (child.statusCode === "cancelled") continue;
+          const siblings = children.get(task.parentId) ?? [];
+          siblings.push(task.id);
+          children.set(task.parentId, siblings);
           const parent = desired.get(task.parentId)!;
-          const parentDbId = dbIdByStudio.get(task.parentId);
-          const lock = parentDbId
-            ? taskSettingsById.get(parentDbId)
+          const oldChild = previousTask(task.id);
+          const oldParent = previousTask(task.parentId);
+          const sameParent =
+            oldChild && oldParent && oldChild.parentId === oldParent.id;
+          const lock = oldParent
+            ? taskSettingsById.get(oldParent.id)
             : undefined;
-          if (child.startDate < parent.startDate) {
+          if (
+            child.startDate < parent.startDate &&
+            (!sameParent ||
+              child.startDate !== oldChild.startDate ||
+              parent.startDate > oldParent.startDate)
+          ) {
             if (lock?.startLocked)
               invalid(
                 `لا يمكن تقديم بداية المهمة الأم «${parent.task.name}» لأنها مقفلة`
               );
             parent.startDate = child.startDate;
           }
-          if (child.endDate > parent.endDate) {
+          if (
+            child.endDate > parent.endDate &&
+            (!sameParent ||
+              child.endDate !== oldChild.endDate ||
+              parent.endDate < oldParent.endDate)
+          ) {
             if (lock?.endLocked)
               invalid(
                 `لا يمكن تمديد نهاية المهمة الأم «${parent.task.name}» لأنها مقفلة`
@@ -1220,11 +1257,17 @@ export async function saveStudioState(
               taskSettingsById.get(existing.id)
             );
         }
-        const earliest = desiredRows.map(item => item.startDate).sort()[0];
-        const latest = desiredRows
-          .map(item => item.endDate)
-          .sort()
-          .at(-1);
+        const changedDates = (field: "startDate" | "endDate") =>
+          desiredRows
+            .filter(
+              item =>
+                item.statusCode !== "cancelled" &&
+                previousTask(item.task.id)?.[field] !== item[field]
+            )
+            .map(item => item[field])
+            .sort();
+        const earliest = changedDates("startDate")[0];
+        const latest = changedDates("endDate").at(-1);
         const projectStart = projectScheduleStart(project);
         const projectEnd = project.forecastEndDate ?? project.plannedEndDate;
         const projectUpdate: Partial<
@@ -1294,19 +1337,87 @@ export async function saveStudioState(
             link,
           ])
         );
-        const retainedKeys = new Set(
-          input.state.links.map(
-            link =>
-              `${dbIdByStudio.get(link.from)}|${dbIdByStudio.get(link.to)}|${link.type}`
-          )
+        const internalById = new Map(
+          internalLinks.map(link => [link.id, link])
         );
-        const removedLinkIds = internalLinks
-          .filter(
-            link =>
-              !retainedKeys.has(
-                `${link.fromTaskId}|${link.toTaskId}|${link.type}`
+        const retainedIds = new Set<number>();
+        const linkPlan = input.state.links.map(link => {
+          const sameKey = internalByKey.get(
+            `${dbIdByStudio.get(link.from)}|${dbIdByStudio.get(link.to)}|${link.type}`
+          );
+          const numberedId = /^L(\d+)$/.exec(link.id)?.[1];
+          const previous = internalById.get(
+            link.pmLinkId ?? Number(numberedId)
+          );
+          // A deletion and recreation may be batched into one save. A fresh
+          // studio ID is distinct from an edit of the persisted relation.
+          const recreated =
+            !link.pmLinkId &&
+            link.id.startsWith("L_") &&
+            (link.type === "SS" || link.type === "FF") &&
+            link.syncEndpoints === true;
+          const original =
+            recreated || (previous && previous.id !== sameKey?.id)
+              ? undefined
+              : sameKey;
+          if (original) retainedIds.add(original.id);
+          // Undo can restore a legacy numbered link after its row was removed.
+          const restored =
+            link.pmLinkId || (numberedId && link.syncEndpoints === false);
+          const syncEndpoints = syncEndpointsFor(
+            link.type,
+            true,
+            previous ?? original ?? (restored ? link : undefined)
+          );
+          return { link, original, syncEndpoints };
+        });
+        // The editor may already have moved the dependent subtree. Check
+        // pre-save rows before propagation can mistake those dates for a no-op.
+        if (input.state.project.mode === "smart") {
+          const syncedTargets = new Set(
+            linkPlan
+              .filter(
+                ({ link, original, syncEndpoints }) =>
+                  syncEndpoints && original?.lagDays !== link.lag
               )
-          )
+              .map(({ link }) => link.to)
+          );
+          // Follow the affected subtree and any subsequent dependency type,
+          // including legacy successors, without revisiting a task twice.
+          for (const id of syncedTargets) {
+            const item = desired.get(id)!;
+            if (item.statusCode === "cancelled") continue;
+            for (const child of children.get(id) ?? [])
+              syncedTargets.add(child);
+            for (const successor of outgoing.get(id) ?? [])
+              syncedTargets.add(successor);
+            const old = previousTask(id);
+            if (
+              !old ||
+              (old.startDate === item.startDate && old.endDate === item.endDate)
+            )
+              continue;
+            const settings = taskSettingsById.get(old.id);
+            if (
+              statusById.get(old.statusId)?.code !== "not_started" ||
+              settings?.actualStartDate ||
+              settings?.actualEndDate
+            )
+              invalid(
+                `لا يمكن إزاحة المهمة «${old.name}» لأنها بدأت فعليًا. عدّل العلاقة أو فكّها.`
+              );
+            if (
+              settings?.notBefore &&
+              settings.notBefore !== old.startDate &&
+              item.startDate < settings.notBefore
+            )
+              invalid(
+                `لا يمكن تقديم المهمة «${old.name}» قبل ${settings.notBefore}.`
+              );
+          }
+        }
+        const removedLinkIds = internalLinks
+          .filter(link => !retainedIds.has(link.id))
           .map(link => link.id);
         if (removedLinkIds.length) {
           await tx
@@ -1434,7 +1545,8 @@ export async function saveStudioState(
               JSON.stringify(oldEmployees) !== JSON.stringify(nextEmployees);
             if (
               datesChanged ||
-              currentSetting?.isMilestone !== taskSettingValues.isMilestone
+              (currentSetting?.isMilestone ?? false) !==
+                taskSettingValues.isMilestone
             )
               dependencyTaskIds.push(existing.id);
             writeAssignees = assigneesChanged;
@@ -1465,14 +1577,12 @@ export async function saveStudioState(
             await tx
               .delete(s.taskAssignees)
               .where(eq(s.taskAssignees.taskId, dbId!));
-            await tx
-              .insert(s.taskAssignees)
-              .values(
-                item.employeeIds.map(employeeId => ({
-                  taskId: dbId!,
-                  employeeId,
-                }))
-              );
+            await tx.insert(s.taskAssignees).values(
+              item.employeeIds.map(employeeId => ({
+                taskId: dbId!,
+                employeeId,
+              }))
+            );
           }
           if (scheduleChanged) {
             const values = {
@@ -1488,21 +1598,25 @@ export async function saveStudioState(
 
         const normalizedLinks: typeof input.state.links = [];
         const dependencyLinkIds: number[] = [];
-        for (const link of input.state.links) {
+        for (const { link, original, syncEndpoints } of linkPlan) {
           const fromTaskId = dbIdByStudio.get(link.from),
             toTaskId = dbIdByStudio.get(link.to);
           if (!fromTaskId || !toTaskId)
             invalid("تعذر ربط العلاقة بمهام المشروع");
-          const original = internalByKey.get(
-            `${fromTaskId}|${toTaskId}|${link.type}`
-          );
           let id: number;
           if (original) {
             id = original.id;
-            if (original.lagDays !== link.lag) {
+            if (
+              original.lagDays !== link.lag ||
+              original.syncEndpoints !== syncEndpoints
+            ) {
               await tx
                 .update(s.ganttTaskLinks)
-                .set({ lagDays: link.lag, version: original.version + 1 })
+                .set({
+                  lagDays: link.lag,
+                  syncEndpoints,
+                  version: original.version + 1,
+                })
                 .where(eq(s.ganttTaskLinks.id, id));
               dependencyLinkIds.push(id);
             }
@@ -1513,6 +1627,7 @@ export async function saveStudioState(
               toTaskId,
               type: link.type,
               lagDays: link.lag,
+              syncEndpoints,
               createdBy: a.user.id,
             });
             id = Number(result.insertId);
@@ -1524,6 +1639,7 @@ export async function saveStudioState(
             from: `T${fromTaskId}`,
             to: `T${toTaskId}`,
             pmLinkId: id,
+            syncEndpoints,
           });
         }
         const [settingsRow] = await tx
@@ -1583,6 +1699,7 @@ export async function saveStudioState(
         const freshTasks = await tx
           .select({
             task: s.projectTasks,
+            notBefore: s.ganttTaskSettings.notBefore,
             actualStartDate: s.ganttTaskSettings.actualStartDate,
             actualEndDate: s.ganttTaskSettings.actualEndDate,
           })
@@ -1614,6 +1731,7 @@ export async function saveStudioState(
           const dbId = dbIdByStudio.get(task.id)!;
           const {
             task: row,
+            notBefore,
             actualStartDate,
             actualEndDate,
           } = freshById.get(dbId)!;
@@ -1631,6 +1749,7 @@ export async function saveStudioState(
               row.level === 1 ? "مهمة رئيسية" : `مستوى فرعي ${row.level - 1}`,
             owner: employeeIds.map(id => employeeById.get(id)!.name).join("، "),
             start: row.startDate,
+            notBefore: notBefore ?? null,
             duration: ganttCalendar.duration(
               row.startDate,
               row.endDate,
@@ -1847,6 +1966,11 @@ export async function saveLink(
         toTaskId: input.toTaskId,
         type: input.type,
         lagDays: input.lagDays,
+        syncEndpoints: syncEndpointsFor(
+          input.type,
+          taskRows.every(task => task.projectId === target.projectId),
+          current
+        ),
       };
       assertLinkCanBeAdded(fields, otherLinks);
       let id: number;
@@ -1870,7 +1994,7 @@ export async function saveLink(
       ))
         affected.add(projectId);
       await touchGanttStudioStates(tx, affected, a.user.id);
-      return { id };
+      return { id, syncEndpoints: fields.syncEndpoints };
     });
   return (await database()).transaction(
     mutate,

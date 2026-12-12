@@ -96,6 +96,7 @@ type State = {
     to: string;
     type: "FS" | "SS" | "FF" | "SF";
     lag: number;
+    syncEndpoints?: boolean;
     pmLinkId?: number;
     [key: string]: unknown;
   }[];
@@ -403,6 +404,7 @@ function initialState(data: Detail): State {
       to: `T${l.toTaskId}`,
       type: l.type as "FS" | "SS" | "FF" | "SF",
       lag: l.lagDays,
+      syncEndpoints: l.syncEndpoints === true,
       pmLinkId: l.id,
     })),
     baseline: null,

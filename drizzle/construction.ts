@@ -400,6 +400,7 @@ export const ganttTaskLinks = mysqlTable(
       .references(() => projectTasks.id),
     type: varchar("type", { length: 2 }).notNull().default("FS"),
     lagDays: int("lag_days").notNull().default(0),
+    syncEndpoints: boolean("sync_endpoints").notNull().default(false),
     version: int("version").notNull().default(0),
     createdBy: int("created_by")
       .notNull()

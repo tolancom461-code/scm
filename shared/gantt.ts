@@ -21,6 +21,7 @@ export type GanttLink = {
   toTaskId: number;
   type: GanttRelationType;
   lagDays: number;
+  syncEndpoints?: boolean;
 };
 export type GanttCalendarSettings = {
   workingDays: number[];
@@ -209,6 +210,11 @@ function relationWeight(
   fromDuration: number,
   toDuration: number
 ) {
+  // With exact finishes, a milestone shares the last visible workday.
+  if (link.syncEndpoints && link.type === "FF")
+    return (
+      link.lagDays + Math.max(0, fromDuration - 1) - Math.max(0, toDuration - 1)
+    );
   return (
     link.lagDays +
     (link.type[0] === "F" ? fromDuration : 0) -
@@ -367,11 +373,13 @@ export function analyzeGantt(
     .filter(link => {
       const from = byId.get(link.fromTaskId)!;
       const to = byId.get(link.toTaskId)!;
-      return (
-        calendar.index(to.startDate) <
+      const required =
         calendar.index(from.startDate) +
-          relationWeight(link, duration.get(from.id)!, duration.get(to.id)!)
-      );
+        relationWeight(link, duration.get(from.id)!, duration.get(to.id)!);
+      const actual = calendar.index(to.startDate);
+      return link.syncEndpoints && (link.type === "SS" || link.type === "FF")
+        ? actual !== required
+        : actual < required;
     })
     .map(link => link.id);
   return {
@@ -432,6 +440,7 @@ export const ganttLinkInput = z.object({
   toTaskId: z.number().int().positive(),
   type: z.enum(ganttRelationTypes),
   lagDays: z.number().int().min(-2000).max(2000),
+  syncEndpoints: z.boolean().optional(),
   portfolio: z.boolean().optional(),
 });
 export const ganttScheduleInput = z.object({
@@ -590,6 +599,7 @@ export const ganttStudioStateInput = z.object({
               to: z.string().regex(/^[A-Za-z0-9_-]{1,50}$/),
               type: z.enum(ganttRelationTypes),
               lag: z.number().int().min(-2000).max(2000),
+              syncEndpoints: z.boolean().optional(),
               pmLinkId: z.number().int().positive().optional(),
             })
             .passthrough()

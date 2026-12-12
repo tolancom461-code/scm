@@ -756,6 +756,17 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
   "اعتماد نتائج المختبر": "Approve laboratory results",
   "توقف أضيف في سيناريو الاختبار": "Shutdown added by the test scenario"
 };
+  for (const [ar,en,ur] of [
+    ['تعذرت جدولة المهمة بسبب تعارض التواريخ: ', 'Conflicting dates for task: ', 'تاریخوں میں تضاد کی وجہ سے کام طے نہیں کیا جا سکا: '],
+    ['بداية المهمة مقفلة: ', 'The task start is locked: ', 'کام کی ابتدا مقفل ہے: '],
+    ['نهاية المهمة مقفلة: ', 'The task finish is locked: ', 'کام کا اختتام مقفل ہے: '],
+    ['لا يمكن تحريك مهمة بدأ تنفيذها تلقائيًا: ', 'Cannot automatically move a task that has started: ', 'شروع ہو چکے کام کو خود بخود منتقل نہیں کیا جا سکتا: '],
+    ['العلاقة السابقة {0} بين «{1}» و«{2}» تمنع تطابق التاريخين. راجع العلاقة السابقة وفاصل أيام العمل.', 'The existing {0} link between “{1}” and “{2}” prevents alignment. Check that link and its working-day lag.', '«{1}» اور «{2}» کے درمیان موجود {0} ربط تاریخیں ملنے سے روک رہا ہے۔ ربط اور کام کے دنوں کا وقفہ دیکھیں۔']
+  ]) {
+    catalogs.ar[ar]=ar;
+    catalogs.en[ar]=en;
+    catalogs.ur[ar]=ur;
+  }
   const LANG_KEY='gantt-studio-ui-language';
   const languages=['ar','en','ur'];
   const template=(key,lang)=>{
@@ -996,7 +1007,17 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     }
     shift(date, amount) { return this.date(this.index(date) + amount); }
   }
+  function isSync(link) {
+    return link.syncEndpoints === true && (link.type === 'SS' || link.type === 'FF');
+  }
+  function editedLink(previous, fields) {
+    // Name and lag edits must retain the persisted identity and scheduling policy.
+    return {...previous, ...fields, syncEndpoints:
+      (fields.type === 'SS' || fields.type === 'FF') && (!previous || isSync(previous))};
+  }
   function weight(link, fromTask, toTask) {
+    if (isSync(link) && link.type === 'FF')
+      return link.lag + Math.max(0, fromTask.duration - 1) - Math.max(0, toTask.duration - 1);
     return link.lag + (link.type[0] === 'F' ? fromTask.duration : 0) - (link.type[1] === 'F' ? toTask.duration : 0);
   }
   function validate(state) {
@@ -1101,7 +1122,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     for (const link of state.links) {
       const a = byId.get(link.from), b = byId.get(link.to);
       const gap = cal.index(b.start) - cal.index(a.start) - weight(link, a, b);
-      if (gap < 0) issues.push({ kind: 'dependency', task: b.id, link: link.id, gap: -gap, message: I.field(a,'name') + (I.language==='en'?' → ':' ← ') + I.field(b,'name') + I.t(": مخالفة ") + link.type + I.t(" بمقدار ") + (-gap) + I.t(" يوم عمل.") });
+      if (gap < 0 || (isSync(link) && gap !== 0)) issues.push({ kind: 'dependency', task: b.id, link: link.id, gap: Math.abs(gap), message: I.field(a,'name') + (I.language==='en'?' → ':' ← ') + I.field(b,'name') + I.t(": مخالفة ") + link.type + I.t(" بمقدار ") + Math.abs(gap) + I.t(" يوم عمل.") });
     }
     const finishDates = state.tasks.map(t => cal.finish(t.start, t.duration));
     const finish = finishDates.length ? finishDates.reduce((a, b) => a > b ? a : b) : state.project.start;
@@ -1118,6 +1139,178 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     const result = clone(input), analysis = analyze(result);
     for (const task of result.tasks) task.start = analysis.metrics.get(task.id).earlyStart;
     return result;
+  }
+  // An ordinary edit changes the live schedule, not the CPM earliest-start plan.
+  // Keep the saved dates as the starting point, including slack and nonworking
+  // dates on untouched rows. Only the explicit reschedule command repacks it.
+  function scheduleEdit(previous, input, repack = false) {
+    const next = clone(input), smart = next.project.mode === 'smart';
+    const before = new Map(previous.tasks.map(t => [t.id, t]));
+    const oldLinks = new Map(previous.links.map(l => [l.id, l]));
+    const calendarChanged = next.project.start !== previous.project.start ||
+      JSON.stringify(next.calendar) !== JSON.stringify(previous.calendar);
+    const calendar = new Calendar(next.project.start, next.calendar);
+    const children = new Map(), edited = new Set(), pending = new Set();
+    const changedLinks = next.links.filter(link => {
+      const old = oldLinks.get(link.id);
+      return !old || old.from !== link.from || old.to !== link.to ||
+        old.type !== link.type || old.lag !== link.lag || isSync(old) !== isSync(link);
+    });
+    for (const task of next.tasks) {
+      if (task.parentId) {
+        if (!children.has(task.parentId)) children.set(task.parentId, []);
+        children.get(task.parentId).push(task);
+      }
+      const old = before.get(task.id);
+      if (!old || old.start !== task.start || calendarChanged) {
+        task.start = calendar.date(Math.max(0, calendar.index(task.start)));
+      }
+      if (!old || task.start !== old.start || task.duration !== old.duration ||
+          task.notBefore !== old.notBefore || task.parentId !== old.parentId || calendarChanged) {
+        pending.add(task.id);
+        if (old && (task.start !== old.start || task.duration !== old.duration)) edited.add(task.id);
+      }
+    }
+    const {cal, byId, incoming, outgoing} = validate(next);
+    const start = t => cal.index(t.start);
+    const finish = t => start(t) + Math.max(0, t.duration - 1);
+    const conflict = t => fail(I.t("تعذرت جدولة المهمة بسبب تعارض التواريخ: ") + I.field(t,'name'));
+    const checkLocks = t => {
+      const old = before.get(t.id);
+      if (!old) return;
+      if (old.startLocked && old.start !== t.start)
+        fail(I.t("بداية المهمة مقفلة: ") + I.field(t,'name'));
+      if (old.endLocked && finish(old) !== finish(t))
+        fail(I.t("نهاية المهمة مقفلة: ") + I.field(t,'name'));
+    };
+    const anchors = new Set(), peers = new Map(), pairs = new Map();
+    const checkAutomatic = task => {
+      const old = before.get(task.id);
+      if (old && (old.actualStart || old.actualEnd ||
+          (old.pmStatusCode ?? old.executionStatus ?? 'not_started') !== 'not_started'))
+        fail(I.t("لا يمكن تحريك مهمة بدأ تنفيذها تلقائيًا: ") + I.field(task,'name'));
+    };
+    // Work on the copied state so a rejected edit cannot leave a partial move.
+    const place = (task, at, duration = task.duration, reason = 'dependency') => {
+      if (at === start(task) && duration === task.duration) return false;
+      if (at < 0 || duration < 0 || duration > 2000) conflict(task);
+      if (anchors.has(task.id) && peers.has(task.id)) conflict(task);
+      if (reason !== 'rollup') checkAutomatic(task);
+      if (reason === 'sync' || reason === 'rollup') {
+        // A drag records its own date as notBefore. Move that marker with the
+        // bar but never bypass a separate lower bound set by the planner.
+        if (task.notBefore === task.start) task.notBefore = cal.date(at);
+        else if (task.notBefore && at < cal.index(task.notBefore)) conflict(task);
+      }
+      task.start = cal.date(at);
+      task.duration = duration;
+      checkLocks(task);
+      pending.add(task.id);
+      return true;
+    };
+    const shiftChildren = (parent, offset, skip, reason) => {
+      if (!offset) return;
+      for (const child of children.get(parent.id) || []) {
+        if (skip.has(child.id) || child.pmStatusCode === 'cancelled') continue;
+        place(child, start(child) + offset, child.duration, reason);
+        shiftChildren(child, offset, skip, reason);
+      }
+    };
+    const applyMinimum = link => {
+      if (isSync(link)) return;
+      const source = byId.get(link.from), target = byId.get(link.to);
+      if (source.pmStatusCode === 'cancelled' || target.pmStatusCode === 'cancelled') return;
+      const earliest = start(source) + weight(link, source, target);
+      const offset = earliest - start(target);
+      if (offset <= 0) return;
+      if (anchors.has(source.id) && pairs.has(link.from + '|' + link.to))
+        fail(I.t("العلاقة السابقة {0} بين «{1}» و«{2}» تمنع تطابق التاريخين. راجع العلاقة السابقة وفاصل أيام العمل.",
+          [link.type, I.field(source,'name'), I.field(target,'name')]));
+      place(target, earliest);
+      shiftChildren(target, offset, new Set([source.id]));
+    };
+    // Store each relationship once. Only traversal is bidirectional. Resolve
+    // SS + FF as a single interval so one boundary cannot undo the other.
+    if (smart) for (const link of next.links) {
+      if (!isSync(link)) continue;
+      const key = link.from + '|' + link.to;
+      if (!pairs.has(key)) {
+        const pair = {from:link.from, to:link.to};
+        pairs.set(key, pair);
+        for (const id of [link.from, link.to]) {
+          if (!peers.has(id)) peers.set(id, []);
+          peers.get(id).push(pair);
+        }
+      }
+      pairs.get(key)[link.type] = link.lag;
+    }
+    const align = (source, pair) => {
+      const forward = source.id === pair.from, sign = forward ? 1 : -1;
+      const target = byId.get(forward ? pair.to : pair.from);
+      if (source.pmStatusCode === 'cancelled' || target.pmStatusCode === 'cancelled') return;
+      const last = pair.FF === undefined ? null : finish(source) + sign * pair.FF;
+      const first = pair.SS === undefined
+        ? last - Math.max(0, target.duration - 1) : start(source) + sign * pair.SS;
+      const paired = pair.SS !== undefined && last !== null;
+      if (paired && (last < first || (!target.duration && last !== first))) conflict(target);
+      const duration = paired && target.duration ? last - first + 1 : target.duration;
+      const offset = first - start(target);
+      if (!place(target, first, duration, 'sync')) return;
+      // Moving a parent to match its own descendant must not move the
+      // descendant as well. Both must still fit inside the new bounds.
+      let ancestor = byId.get(source.parentId);
+      while (ancestor && ancestor !== target) ancestor = byId.get(ancestor.parentId);
+      if (!ancestor) shiftChildren(target, offset, anchors, 'sync');
+    };
+    for (const id of edited) {
+      const task = byId.get(id), old = before.get(id);
+      if (repack) checkAutomatic(task);
+      else if (old.duration === task.duration) shiftChildren(task, start(task) - start(old), edited);
+    }
+    if (smart) {
+      const refresh = repack || previous.project.mode !== 'smart' || calendarChanged;
+      const seeds = refresh ? next.links : changedLinks;
+      if (!refresh) {
+        for (const link of seeds) if (isSync(link)) anchors.add(link.from);
+        if (!anchors.size && edited.size === 1) anchors.add(edited.values().next().value);
+      }
+      for (const link of seeds) {
+        if (isSync(link)) align(byId.get(link.from), pairs.get(link.from + '|' + link.to));
+        else applyMinimum(link);
+      }
+    }
+    const visits = new Map();
+    while (pending.size) {
+      const id = pending.values().next().value;
+      pending.delete(id);
+      const task = byId.get(id);
+      visits.set(id, (visits.get(id) || 0) + 1);
+      if (visits.get(id) > Math.min(64, next.tasks.length + 1)) conflict(task);
+      if (smart) {
+        if (task.notBefore && start(task) < cal.index(task.notBefore)) place(task, cal.index(task.notBefore));
+        for (const link of incoming.get(id)) applyMinimum(link);
+        for (const link of outgoing.get(id)) applyMinimum(link);
+        for (const pair of peers.get(id) || []) align(task, pair);
+      }
+      checkLocks(task);
+      // Expand the ancestor chain only where a changed child no longer fits.
+      const parent = byId.get(task.parentId);
+      if (parent && task.pmStatusCode !== 'cancelled' &&
+          (start(task) < start(parent) || finish(task) > finish(parent))) {
+        const first = Math.min(start(task), start(parent));
+        place(parent, first, Math.max(finish(task), finish(parent)) - first + 1, 'rollup');
+      }
+    }
+    // Also check the source of a resize. Its children may not have moved.
+    for (const id of visits.keys()) {
+      if (!peers.has(id)) continue;
+      const parent = byId.get(id);
+      for (const child of children.get(id) || []) {
+        if (child.pmStatusCode !== 'cancelled' &&
+            (start(child) < start(parent) || finish(child) > finish(parent))) conflict(parent);
+      }
+    }
+    return next;
   }
   function normalizeCalendar(input) {
     const result = clone(input), cal = new Calendar(result.project.start, result.calendar);
@@ -1199,8 +1392,8 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
       if(appliedOffset===0) return {state:clone(state),requestedOffset,appliedOffset:0,limited:requestedOffset!==0};
       let next=clone(state);
       for(const t of next.tasks)if(selected.has(t.id))t.start=t.notBefore=cal.date(starts.get(t.id)+appliedOffset);
+      next=scheduleEdit(state,next);
       if(next.project.mode==='smart') {
-        next=schedule(next);
         // A constrained member pulls the WHOLE group forward by the same
         // amount, never changing the workday spacing between selected tasks.
         let lift=0;
@@ -1211,7 +1404,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     }
     fail(I.t("تعذر نقل المجموعة مع الحفاظ على العلاقات والفواصل؛ لم تُحفظ تغييرات."));
   }
-  return { DAY, TYPES, clone, epoch, iso, addDays, weekday, Calendar, weight, validate, analyze, schedule, normalizeCalendar, captureBaseline, makeTask, demoProject, shiftTasks };
+  return { DAY, TYPES, clone, epoch, iso, addDays, weekday, Calendar, weight, validate, analyze, schedule, scheduleEdit, editedLink, normalizeCalendar, captureBaseline, makeTask, demoProject, shiftTasks };
 });
 
 ;
@@ -1625,7 +1818,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     next.activity = Array.isArray(next.activity) ? next.activity.slice(-59) : [];
     next.activity.push({ at: new Date().toISOString(), action: label, actionI18n: I.messagePair(label) });
   }
-  function commit(label, mutate, { shouldSchedule = true, preserveDates = false, silent = false, errorTarget = null, preview = null } = {}) {
+  function commit(label, mutate, { shouldSchedule = true, fullSchedule = false, silent = false, errorTarget = null, preview = null } = {}) {
     try {
       if(readOnly)throw Error(I.t('هذا المشروع للعرض فقط.'));
       let next = clone(state);
@@ -1635,8 +1828,8 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
         next.calendar.holidays=clone(state.calendar.holidays);
       }
       next = P.prepare(next);
-      if(!preserveDates) next = E.normalizeCalendar(next);
-      if (shouldSchedule && next.project.mode === 'smart') next = E.schedule(next);
+      if (fullSchedule) next = E.scheduleEdit(state, E.schedule(E.normalizeCalendar(next)), true);
+      else if (shouldSchedule) next = E.scheduleEdit(state, next);
       const snapshot = JSON.stringify(next);
       if (snapshot === JSON.stringify(state)) return true;
       // Reuse the painted preview only if validation left its state intact.
@@ -2378,7 +2571,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     const f=event.currentTarget,id=editingTask||uid('T'),old=state.tasks.find(t=>t.id===id),hasChildren=state.tasks.some(t=>t.parentId===id);
     const start=f.elements.start.value;
     let notBefore=f.elements.notBefore.value||null;
-    if(!old||start!==old.start)notBefore=notBefore||start;
+    if(!old||start!==old.start)notBefore=(!notBefore||notBefore===old?.start)?start:notBefore;
     const status=hasChildren?'not_started':f.elements.executionStatus.value;
     const task={...old,id,name:f.elements.name.value.trim(),owner:f.elements.owner.value.trim(),phase:f.elements.phase.value.trim()||I.t("بدون مرحلة"),start,duration:Number(f.elements.duration.value),progress:0,parentId:f.elements.parentId.value||null,executionStatus:status==='cancelled'?'not_started':status,notBefore,notes:f.elements.notes.value.trim(),startLocked:f.elements.startLocked.checked,endLocked:f.elements.endLocked.checked};
     if(!hasChildren&&(status==='cancelled'||old?.pmStatusCode==='cancelled'))
@@ -2389,7 +2582,11 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
       I.setField(task,key,value,language);
     }
     if(!old||old.executionStatus!==task.executionStatus)task.completionNeedsReview=false;
-    const links=[...$('predecessorRows').children].map(row=>({id:row.dataset.linkId,from:row.querySelector('[data-field="from"]').value,to:id,type:row.querySelector('[data-field="type"]').value,lag:Number(row.querySelector('[data-field="lag"]').value)}));
+    const storedLinks=new Map(state.links.map(link=>[link.id,link]));
+    const links=[...$('predecessorRows').children].map(row=>E.editedLink(storedLinks.get(row.dataset.linkId),{
+      id:row.dataset.linkId,from:row.querySelector('[data-field="from"]').value,to:id,
+      type:row.querySelector('[data-field="type"]').value,lag:Number(row.querySelector('[data-field="lag"]').value)
+    }));
     const ok=commit(old?I.t("تم حفظ التفاصيل وتحديث الإنجاز المحسوب."):I.t("تمت إضافة المهمة وتحديث الإنجاز."),next=>{
       if(old)next.tasks[next.tasks.findIndex(t=>t.id===id)]=task;else next.tasks.push(task);
       const replacements=new Map(links.map(l=>[l.id,l])),existingIds=new Set(next.links.map(l=>l.id));
@@ -2413,7 +2610,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
   }
   function saveLink(event) {
     event.preventDefault();const f=event.currentTarget,id=editingLink||uid('L');
-    const link={id,from:f.elements.from.value,to:f.elements.to.value,type:f.elements.type.value,lag:Number(f.elements.lag.value)};
+    const link=E.editedLink(state.links.find(l=>l.id===id),{id,from:f.elements.from.value,to:f.elements.to.value,type:f.elements.type.value,lag:Number(f.elements.lag.value)});
     if(commit(I.t("تم حفظ العلاقة وإعادة فحص الجدول."),next=>{next.links=next.links.filter(l=>l.id!==id).concat(link);},{errorTarget:'linkFormError'})) closeDialog('linkDialog');
   }
   function holidayRow(holiday={date:'',name:''}) {
@@ -2458,7 +2655,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     event.preventDefault();
     const workingDays=calendarManaged?state.calendar.workingDays:[...$('workingDayOptions').querySelectorAll('input:checked')].map(i=>Number(i.value));
     const holidays=calendarManaged?state.calendar.holidays:[...$('holidayRows').children].map(row=>{const h=clone(row._originalHoliday||{name:''});h.date=row.querySelector('[data-holiday-date]').value;const input=row.querySelector('[data-holiday-name]');I.setField(h,'name',input.value.trim()||I.t("توقف إضافي"),input.dataset.editLanguage||I.language);return h;});
-    if(commit(I.t("تم تطبيق تقويم العمل."),next=>{next.calendar={workingDays,hoursPerDay:Number(event.currentTarget.elements.hoursPerDay.value),holidays};},{errorTarget:'calendarFormError',shouldSchedule:!calendarManaged,preserveDates:calendarManaged}))closeDialog('calendarDialog');
+    if(commit(I.t("تم تطبيق تقويم العمل."),next=>{next.calendar={workingDays,hoursPerDay:Number(event.currentTarget.elements.hoursPerDay.value),holidays};},{errorTarget:'calendarFormError',shouldSchedule:!calendarManaged}))closeDialog('calendarDialog');
   }
   function openProject() {
     const f=$('projectForm');for(const key of ['name','start','deadline','statusDate','description']){const el=f.elements[key];el.value=['name','description'].includes(key)?I.field(state.project,key):(state.project[key]||'');el.dataset.baseValue=el.value;delete el.dataset.editLanguage;}
@@ -2491,7 +2688,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
   }
   function recalculate() {
     if(!confirm(I.t("إزالة جميع قيود «لا يبدأ قبل» وإعادة الجدولة من أقرب بداية مسموحة؟ يمكنك التراجع.")))return;
-    commit(I.t("تمت إعادة الجدولة من أقرب بداية وإزالة القيود اليدوية."),next=>{next.project.mode='smart';for(const t of next.tasks)t.notBefore=null;});
+    commit(I.t("تمت إعادة الجدولة من أقرب بداية وإزالة القيود اليدوية."),next=>{next.project.mode='smart';for(const t of next.tasks)t.notBefore=null;},{fullSchedule:true});
   }
   function startDrag(event) {
     if(event.button!==0||event.isPrimary===false||drag||linkDrag||portfolio?.linkMode)return;
@@ -2556,7 +2753,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
           const start=Math.max(0,Math.min(end-1,cal.index(E.addDays(old.start,delta),delta<0?-1:1)));
           t.start=t.notBefore=cal.date(start);t.duration=end-start;
         }
-        if(next.project.mode==='smart')next=E.schedule(next);
+        next=E.scheduleEdit(original,next);
       }
       const snapshot=JSON.stringify(next);
       drag.moved=snapshot!==drag.originalSnapshot;
@@ -2715,7 +2912,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     const source=linkDrag;if(!source||event.pointerId!==source.pointerId)return;
     const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('.port');
     const reason=target?linkBlockReason(source,target):'';
-    const link=target?{id:uid('L'),from:source.from,to:target.dataset.task,type:source.point+target.dataset.port,lag:0}:null;
+    const link=target?E.editedLink(undefined,{id:uid('L'),from:source.from,to:target.dataset.task,type:source.point+target.dataset.port,lag:0}):null;
     cleanLinkDrag();
     if(!source.moved){notify(I.t("اضغط باستمرار على نقطة S أو F واسحبها إلى نقطة مهمة أخرى."));return;}
     if(!target){notify(I.t("أُلغي الربط: أفلت فوق نقطة S أو F في مهمة أخرى داخل المشروع."));return;}

@@ -78,6 +78,31 @@ describe("Gantt scheduling engine", () => {
     expect(result.issues).toEqual([]);
   });
 
+  it("checks exact endpoints against the visible finish including milestones", () => {
+    const first = task(1, "2026-11-01", "2026-11-03");
+    const milestone = {
+      ...task(2, "2026-11-03", "2026-11-03"),
+      isMilestone: true,
+    };
+    const ff = {
+      id: 1,
+      fromTaskId: 1,
+      toTaskId: 2,
+      type: "FF" as const,
+      lagDays: 0,
+      syncEndpoints: true,
+    };
+    const result = analyzeGantt([first, milestone], [ff], settings);
+    expect(result.metrics[2].earlyStart).toBe("2026-11-03");
+    expect(result.issues).toEqual([]);
+    const later = task(2, "2026-11-04", "2026-11-04");
+    expect(analyzeGantt([first, later], [ff], settings).issues).toEqual([1]);
+    expect(
+      analyzeGantt([first, later], [{ ...ff, syncEndpoints: false }], settings)
+        .issues
+    ).toEqual([]);
+  });
+
   it("rejects circular dependencies", () => {
     expect(() =>
       analyzeGantt(

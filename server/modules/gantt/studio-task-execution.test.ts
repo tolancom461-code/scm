@@ -3,15 +3,17 @@ import type { SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as s from "../../../drizzle/construction";
-import { ganttStudioStateInput } from "../../../shared/gantt";
+import { ganttLinkInput, ganttStudioStateInput } from "../../../shared/gantt";
 import type { AccessContext } from "../../core/policy";
-import { saveStudioState } from "./service";
+import { saveLink, saveStudioState } from "./service";
 
 const statusCodes = ["not_started", "working", "done", "cancelled"];
 
 const fixture = vi.hoisted(() => ({
   tasks: new Map<number, Partial<typeof s.projectTasks.$inferSelect>>(),
   settings: new Map<number, typeof s.ganttTaskSettings.$inferInsert>(),
+  links: new Map<number, typeof s.ganttTaskLinks.$inferInsert>(),
+  nextLinkId: 100,
   project: {
     actualStartDate: null as string | null,
     actualEndDate: null as string | null,
@@ -52,6 +54,7 @@ function read(table: unknown, projection?: Record<string, unknown>) {
     return [...fixture.tasks.keys()].map(taskId => ({ taskId, employeeId: 1 }));
   if (table === s.ganttTaskSettings)
     return [...fixture.settings.values()].map(settings => ({ settings }));
+  if (table === s.ganttTaskLinks) return [...fixture.links.values()];
   if (table === s.projectTasks)
     return [...fixture.tasks].map(([id, task]) => {
       const settings = fixture.settings.get(id);
@@ -59,7 +62,8 @@ function read(table: unknown, projection?: Record<string, unknown>) {
         actualStartDate: settings?.actualStartDate ?? null,
         actualEndDate: settings?.actualEndDate ?? null,
       };
-      if (projection?.task) return { task, ...dates };
+      if (projection?.task)
+        return { task, notBefore: settings?.notBefore ?? null, ...dates };
       if (projection?.settingsVersion)
         return {
           id,
@@ -103,21 +107,41 @@ vi.mock("../../core/database", () => ({
                 Object.assign(fixture.project, values);
               if (table === s.projectTasks)
                 fixture.tasks.set(id, { ...fixture.tasks.get(id), ...values });
+              if (table === s.ganttTaskLinks)
+                Object.assign(fixture.links.get(id)!, values);
             },
           }),
         }),
+        delete: (table: unknown) => ({
+          where: (filter: SQL) => {
+            if (table === s.ganttTaskLinks)
+              for (const id of new MySqlDialect().sqlToQuery(filter).params)
+                fixture.links.delete(Number(id));
+          },
+        }),
         insert: (table: unknown) => ({
-          values: (values: typeof s.ganttTaskSettings.$inferInsert) => ({
-            onDuplicateKeyUpdate: () => {
-              if (table === s.ganttTaskSettings)
-                fixture.settings.set(values.taskId, {
-                  ...fixture.settings.get(values.taskId),
-                  ...values,
-                });
-              if (table === s.ganttStudioStates)
-                fixture.studioVersion = values.version!;
-            },
-          }),
+          values: (
+            values:
+              | typeof s.ganttTaskSettings.$inferInsert
+              | typeof s.ganttTaskLinks.$inferInsert
+          ) => {
+            if ("fromTaskId" in values) {
+              const id = fixture.nextLinkId++;
+              fixture.links.set(id, { ...values, id, version: 0 });
+              return [{ insertId: id }];
+            }
+            return {
+              onDuplicateKeyUpdate: () => {
+                if (table === s.ganttTaskSettings)
+                  fixture.settings.set(values.taskId, {
+                    ...fixture.settings.get(values.taskId),
+                    ...values,
+                  });
+                if (table === s.ganttStudioStates)
+                  fixture.studioVersion = values.version!;
+              },
+            };
+          },
         }),
       }),
   }),
@@ -149,6 +173,8 @@ afterEach(() => vi.useRealTimers());
 beforeEach(() => {
   fixture.tasks.clear();
   fixture.settings.clear();
+  fixture.links.clear();
+  fixture.nextLinkId = 100;
   Object.assign(fixture.project, {
     actualStartDate: null,
     actualEndDate: null,
@@ -379,4 +405,277 @@ it("keeps approved dates and schedules edits with the current central calendar",
   expect(fixture.tasks.get(1)?.endDate).toBe("2026-11-19");
   await save(2, 2);
   expect(fixture.tasks.get(1)?.endDate).toBe("2026-11-18");
+});
+
+const actor = { user: { id: 1 } } as AccessContext;
+const start = "2026-11-16";
+function linkTasks() {
+  for (const id of [1, 2])
+    fixture.tasks.set(id, {
+      id,
+      projectId: 1,
+      parentId: null,
+      name: `Task ${id}`,
+      statusId: 1,
+      startDate: start,
+      endDate: start,
+      priority: "medium",
+      level: 1,
+      version: 0,
+    });
+}
+function saveLinks(links: unknown[], shiftedTask?: number) {
+  return saveStudioState(
+    ganttStudioStateInput.parse({
+      key: randomUUID(),
+      projectId: 1,
+      version: fixture.studioVersion,
+      state: {
+        schemaVersion: 2,
+        completionModel: "leaf-count-v1",
+        project: {
+          id: "PRJ-1",
+          name: "Project",
+          description: "",
+          start,
+          statusDate: start,
+          deadline: null,
+          mode: "smart",
+        },
+        calendar: {
+          workingDays: [0, 1, 2, 3, 4],
+          hoursPerDay: 8,
+          holidays: [],
+        },
+        activity: [],
+        links,
+        tasks: [...fixture.tasks].map(([id, task]) => ({
+          id: `T${id}`,
+          parentId: task.parentId ? `T${task.parentId}` : null,
+          name: task.name,
+          duration: 1,
+          phase: "Implementation",
+          owner: "Employee",
+          progress: 0,
+          start: shiftedTask === id ? "2026-11-17" : task.startDate,
+          notBefore: null,
+          notes: "",
+          executionStatus: "not_started",
+          pmVersion: task.version,
+        })),
+      },
+    }),
+    actor
+  );
+}
+
+it("keeps legacy links during lag edits and opts in after an explicit same-batch recreation", async () => {
+  linkTasks();
+  fixture.links.set(7, {
+    id: 7,
+    projectId: 1,
+    fromTaskId: 1,
+    toTaskId: 2,
+    type: "SS",
+    lagDays: 0,
+    syncEndpoints: false,
+    version: 0,
+    createdBy: 1,
+  });
+  const edited = await saveLinks([
+    {
+      id: "L7",
+      pmLinkId: 7,
+      from: "T1",
+      to: "T2",
+      type: "SS",
+      lag: 2,
+      syncEndpoints: true,
+    },
+  ]);
+  expect(edited.state.links[0]).toMatchObject({
+    pmLinkId: 7,
+    syncEndpoints: false,
+    lag: 2,
+  });
+  expect(fixture.links.get(7)).toMatchObject({
+    syncEndpoints: false,
+    lagDays: 2,
+    version: 1,
+  });
+
+  const recreated = await saveLinks([
+    {
+      id: "L_new",
+      from: "T1",
+      to: "T2",
+      type: "SS",
+      lag: -1,
+      syncEndpoints: true,
+    },
+    {
+      id: "L_finish",
+      from: "T1",
+      to: "T2",
+      type: "FF",
+      lag: 3,
+      syncEndpoints: true,
+    },
+    {
+      id: "L_fs",
+      from: "T1",
+      to: "T2",
+      type: "FS",
+      lag: 1,
+      syncEndpoints: true,
+    },
+    {
+      id: "L_sf",
+      from: "T1",
+      to: "T2",
+      type: "SF",
+      lag: 0,
+      syncEndpoints: true,
+    },
+  ]);
+  expect(fixture.links.has(7)).toBe(false);
+  expect(recreated.state.links.map(link => link.syncEndpoints)).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ]);
+  expect(recreated.state.links[0]).toMatchObject({
+    id: "L100",
+    pmLinkId: 100,
+    lag: -1,
+  });
+  const next = await saveLinks(
+    recreated.state.links.map(link => ({ ...link, syncEndpoints: false }))
+  );
+  expect(next.state.links).toEqual(recreated.state.links);
+  expect(fixture.links.get(100)).toMatchObject({
+    syncEndpoints: true,
+    version: 0,
+    lagDays: -1,
+  });
+  await saveLinks([]);
+  const restored = await saveLinks([
+    { ...edited.state.links[0], pmLinkId: undefined },
+  ]);
+  expect(restored.state.links[0].syncEndpoints).toBe(false);
+});
+
+it("does not expand or block an unrelated locked parent on a link-only save", async () => {
+  linkTasks();
+  fixture.tasks.set(3, { ...fixture.tasks.get(1), id: 3, name: "Locked" });
+  fixture.tasks.set(4, {
+    ...fixture.tasks.get(2),
+    id: 4,
+    parentId: 3,
+    level: 2,
+    startDate: "2026-11-18",
+    endDate: "2026-11-18",
+  });
+  fixture.settings.set(3, { taskId: 3, endLocked: true });
+  await saveLinks([{ id: "L_new", from: "T1", to: "T2", type: "FF", lag: 0 }]);
+  expect(fixture.tasks.get(3)?.endDate).toBe(start);
+});
+
+it("blocks pre-shifted started descendants before saving a new synchronized link", async () => {
+  linkTasks();
+  fixture.tasks.set(3, {
+    ...fixture.tasks.get(2),
+    id: 3,
+    parentId: 2,
+    level: 2,
+  });
+  fixture.settings.set(3, { taskId: 3, actualStartDate: start });
+  await expect(
+    saveLinks([{ id: "L_new", from: "T1", to: "T2", type: "SS", lag: 1 }], 3)
+  ).rejects.toThrow("بدأت فعليًا");
+  expect(fixture.links.size).toBe(0);
+});
+
+it("ignores a cancelled child when checking its parent's locked finish", async () => {
+  linkTasks();
+  fixture.tasks.set(3, {
+    ...fixture.tasks.get(2),
+    id: 3,
+    statusId: 4,
+    parentId: 2,
+    level: 2,
+  });
+  fixture.settings.set(2, { taskId: 2, endLocked: true });
+  await saveLinks([], 3);
+  expect(fixture.tasks.get(2)?.endDate).toBe(start);
+});
+
+it.each(["status", "actual date"])(
+  "blocks a pre-shifted legacy successor with a started %s",
+  async reason => {
+    linkTasks();
+    fixture.tasks.set(3, {
+      ...fixture.tasks.get(2),
+      id: 3,
+      name: "Successor",
+      statusId: reason === "status" ? 2 : 1,
+    });
+    if (reason === "actual date")
+      fixture.settings.set(3, { taskId: 3, actualStartDate: start });
+    fixture.links.set(7, {
+      id: 7,
+      projectId: 1,
+      fromTaskId: 2,
+      toTaskId: 3,
+      type: "FS",
+      lagDays: 0,
+      syncEndpoints: false,
+      version: 0,
+      createdBy: 1,
+    });
+    await expect(
+      saveLinks(
+        [
+          { id: "L_new", from: "T1", to: "T2", type: "SS", lag: 0 },
+          { id: "L7", pmLinkId: 7, from: "T2", to: "T3", type: "FS", lag: 0 },
+        ],
+        3
+      )
+    ).rejects.toThrow("بدأت فعليًا");
+    expect(fixture.links.size).toBe(1);
+  }
+);
+
+it("applies the same policy to standalone saves and excludes cross-project links", async () => {
+  linkTasks();
+  const save = (type: string, fields = {}) =>
+    saveLink(
+      ganttLinkInput.parse({
+        key: randomUUID(),
+        projectId: 1,
+        fromTaskId: 1,
+        toTaskId: 2,
+        type,
+        lagDays: 2,
+        syncEndpoints: true,
+        ...fields,
+      }),
+      actor
+    );
+  await save("SS");
+  expect(fixture.links.get(100)?.syncEndpoints).toBe(true);
+  fixture.links.clear();
+  await save("FS");
+  expect(fixture.links.get(101)?.syncEndpoints).toBe(false);
+  await save("FF", { id: 101, lagDays: -2 });
+  expect(fixture.links.get(101)).toMatchObject({
+    type: "FF",
+    lagDays: -2,
+    syncEndpoints: false,
+  });
+  fixture.links.clear();
+  fixture.tasks.get(1)!.projectId = 2;
+  await save("FF");
+  expect(fixture.links.get(102)?.syncEndpoints).toBe(false);
 });

@@ -1,0 +1,1 @@
+ALTER TABLE `pm_gantt_task_links` ADD `sync_endpoints` boolean DEFAULT false NOT NULL;
