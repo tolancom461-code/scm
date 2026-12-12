@@ -573,7 +573,17 @@ export async function saveTask(
           version: (taskSchedule?.version ?? 0) + 1,
         })
         .where(eq(s.ganttTaskSettings.taskId, id!));
-      const ancestors = await rollUpAncestors(tx, id!, a);
+      const previouslyActive =
+        original &&
+        selectedStatuses.find(item => item.id === original.statusId)?.code !==
+          "cancelled";
+      const ancestors = await rollUpAncestors(
+        tx,
+        id!,
+        a,
+        false,
+        previouslyActive ? new Map([[original.id, original]]) : undefined
+      );
       const datesChanged =
         !original ||
         original.startDate !== data.startDate ||

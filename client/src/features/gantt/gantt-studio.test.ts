@@ -442,6 +442,73 @@ describe("embedded Gantt Studio", () => {
     expect(messages.at(-1)).toBe("pscm:gantt:review-request");
   });
 
+  it("describes the current scheduling mode and start constraints without changing them", () => {
+    const preview = { innerHTML: "" };
+    const state = { project: { mode: "smart" } };
+    const analysis = { issues: [{ kind: "constraint" }], overdue: [] };
+    const context = vm.createContext({
+      $: () => preview,
+      state,
+      analysis,
+      esc: String,
+    });
+    vm.runInContext(engine, context);
+    vm.runInContext(
+      "const I = GanttI18n;" +
+        sourceBetween("  function renderIssuesPreview(", "  function renderAnalysis("),
+      context
+    );
+    const renderBanner = () => {
+      vm.runInContext("renderIssuesPreview()", context);
+      return preview.innerHTML;
+    };
+    expect(renderBanner()).toContain("التحديث التلقائي مفعّل");
+    expect(preview.innerHTML).toContain("لا يبدأ قبل");
+    expect(preview.innerHTML).not.toContain("متوقف");
+    expect(preview.innerHTML).toContain("data-open-analysis");
+    state.project.mode = "free";
+    analysis.issues.push({ kind: "dependency" });
+    expect(renderBanner()).toContain("التحديث التلقائي متوقف");
+    expect(preview.innerHTML).not.toContain("لا يبدأ قبل");
+    vm.runInContext("I.setLanguage('en',false)", context);
+    expect(renderBanner()).toContain("Automatic updates are off");
+    analysis.issues.length = 0;
+    expect(renderBanner()).toBe("");
+  });
+
+  it("previews legacy and newly converted links with the same policy as save", () => {
+    const type = { value: "SS" };
+    const hint = { textContent: "" };
+    const state = {
+      project: { mode: "smart" },
+      links: [{ id: "L1", type: "SS", syncEndpoints: false }],
+    };
+    const context = vm.createContext({
+      $: (id: string) => id === "linkForm" ? { elements: { type } } : hint,
+      state,
+      editingLink: "L1",
+    });
+    vm.runInContext(engine, context);
+    vm.runInContext(
+      "const I = GanttI18n, E = GanttEngine;" +
+        sourceBetween("  function describeLink(", "  $('linkForm').elements.type.addEventListener"),
+      context
+    );
+    const preview = () => {
+      vm.runInContext("describeLink()", context);
+      return hint.textContent;
+    };
+    expect(preview()).toContain("باتجاه واحد");
+    type.value = "FF";
+    expect(preview()).toContain("تتزامن نهايتا");
+    state.links[0].type = "FS";
+    type.value = "SS";
+    expect(preview()).toContain("تتزامن بدايتا");
+    expect(state.links[0].syncEndpoints).toBe(false);
+    state.project.mode = "free";
+    expect(preview()).toContain("التحديث التلقائي متوقف");
+  });
+
   it("assigns a localized holiday name as a literal input value", () => {
     const rows = new ElementStub();
     const context = vm.createContext({

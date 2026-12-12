@@ -178,6 +178,76 @@ describe("scoped Gantt scheduling", () => {
   });
 });
 
+describe("moving summary boundaries on the trial schedule", () => {
+  const date = (n: number) => `2026-12-${n}`;
+  const trial = () => {
+    const state = board();
+    state.project.start = state.project.statusDate = date(12);
+    state.calendar.holidays = [];
+    const row = (id: string, n: number, duration: number, parentId: string | null = null) =>
+      ({ ...task(id, 2), start: date(n), duration, parentId });
+    state.tasks = [
+      row("root", 12, 4),
+      row("T270054", 12, 4, "root"),
+      row("T270164", 12, 4, "T270054"),
+      row("T270165", 12, 2, "T270054"),
+      row("T270166", 12, 4, "T270054"),
+      { ...row("cancelled", 16, 4, "T270054"), pmStatusCode: "cancelled" },
+      { ...row("unrelated", 20, 2), endLocked: true },
+    ];
+    state.links = [
+      sync("SS", 0, "T270166", "T270164"),
+      sync("FF", 0, "T270166", "T270164"),
+    ];
+    return state;
+  };
+  const resize = (state: State, duration: number) => {
+    const next = structuredClone(state);
+    next.tasks[2].duration = duration;
+    return E.scheduleEdit(state, next);
+  };
+
+  it("rolls 15 → 16 → 15 back through both ancestors and stops at the last active sibling", () => {
+    const initial = trial();
+    const extended = resize(initial, 5);
+    expect(extended.tasks.map(t => t.duration)).toEqual([5, 5, 5, 2, 5, 4, 2]);
+    expect(resize(extended, 4)).toEqual(initial);
+    const shorter = resize(initial, 1);
+    expect(shorter.tasks.map(t => t.duration)).toEqual([2, 2, 1, 2, 1, 4, 2]);
+    expect(shorter.tasks.slice(5)).toEqual(initial.tasks.slice(5));
+  });
+
+  it("keeps the locked end and blocks descendants moving past it", () => {
+    const initial = trial();
+    initial.tasks[0].endLocked = true;
+    expect(resize(initial, 3).tasks.map(t => t.duration).slice(0, 2)).toEqual([4, 3]);
+    expect(() => resize(initial, 5)).toThrow(/root/);
+  });
+
+  it("protects actual dates and ignores stale not-before on an unchanged actual start", () => {
+    const initial = trial();
+    Object.assign(initial.tasks[0], { actualStart: date(12), notBefore: date(15) });
+    const next = structuredClone(initial);
+    next.tasks[2].start = date(13);
+    next.tasks[3].start = date(13);
+    const scheduled = E.scheduleEdit(initial, next);
+    expect(scheduled.tasks[1].start).toBe(date(13));
+    expect(scheduled.tasks[0]).toMatchObject({ start: date(12), actualStart: date(12), duration: 5 });
+  });
+
+  it("shrinks through a cancelled or removed last child and propagates to a linked finish", () => {
+    const initial = trial();
+    initial.tasks.push({ ...task("peer", 2), start: date(15) });
+    initial.links = [sync("FF", 0, "root", "peer")];
+    const next = structuredClone(initial);
+    next.tasks[2].pmStatusCode = "cancelled";
+    next.tasks.splice(4, 1);
+    const scheduled = E.scheduleEdit(initial, next);
+    expect(scheduled.tasks[0].duration).toBe(2);
+    expect(scheduled.tasks.at(-1)!.start).toBe(date(13));
+  });
+});
+
 describe("new endpoint synchronization in Gantt Studio", () => {
   it("preserves stored link identity and synchronization mode on dialog edits", () => {
     const fields = {
@@ -201,6 +271,40 @@ describe("new endpoint synchronization in Gantt Studio", () => {
     expect(retained.syncEndpoints).not.toBe(true);
     expect(E.editedLink(undefined, fields).syncEndpoints).toBe(true);
     expect(E.editedLink(undefined, changed).syncEndpoints).toBe(true);
+  });
+
+  it.each([
+    ["SF", "SS"],
+    ["FS", "FF"],
+    ["SS", "FF"],
+    ["FF", "SS"],
+  ] as const)("syncs in reverse after changing %s to %s", (from, to) => {
+    const before = board(2, 9);
+    const old: Link = {
+      id: "L41",
+      from: "A",
+      to: "B",
+      type: from,
+      lag: 0,
+      pmLinkId: 41,
+      syncEndpoints: false,
+    };
+    before.links = [old];
+    const next = structuredClone(before);
+    next.links = [E.editedLink(old, { ...old, type: to })];
+    const linked = E.scheduleEdit(before, next);
+    expect(linked.links[0]).toMatchObject({
+      pmLinkId: 41,
+      type: to,
+      syncEndpoints: true,
+    });
+    expect(spans(drag(linked, "B", 1))).toEqual([
+      [day(3), 3],
+      [day(to === "SS" ? 3 : 5), 1],
+    ]);
+    expect(
+      E.editedLink(linked.links[0], { ...old, type: "FS" }).syncEndpoints
+    ).toBe(false);
   });
 
   it("anchors the dragged-from task, even when the target was positioned manually", () => {
@@ -452,7 +556,7 @@ describe("new endpoint synchronization in Gantt Studio", () => {
     expect(before.links[0].syncEndpoints).toBeUndefined();
   });
 
-  it("allows an unlocked parent to start earlier with a moved child", () => {
+  it("moves both ends of an unlocked parent with its only child", () => {
     const before = board();
     before.tasks[1].parentId = "summary";
     before.tasks.push({ ...task("summary", 4), notBefore: day(4) });
@@ -460,7 +564,7 @@ describe("new endpoint synchronization in Gantt Studio", () => {
     expect(result.tasks[3]).toMatchObject({
       start: day(2),
       notBefore: day(2),
-      duration: 3,
+      duration: 1,
     });
   });
 

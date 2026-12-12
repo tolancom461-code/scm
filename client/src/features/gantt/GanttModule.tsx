@@ -1626,7 +1626,7 @@ function ScopedGanttModule({
             "Approved Gantt chart",
             "منظور شدہ گانٹ چارٹ"
           )}
-          src={`/gantt-studio/index.html?v=pscm-bridge-10&project=${projectId}&channel=${channel}&workOrders=${canView ? "1" : "0"}&requisitions=${canCreateRequisition ? "1" : "0"}`}
+          src={`/gantt-studio/index.html?v=pscm-bridge-11&project=${projectId}&channel=${channel}&workOrders=${canView ? "1" : "0"}&requisitions=${canCreateRequisition ? "1" : "0"}`}
           className="gantt-studio-frame"
         />
       )}

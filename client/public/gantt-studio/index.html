@@ -281,9 +281,9 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
 
 <dialog id="projectDialog" class="dialog"><form id="projectForm"><div class="dialog-head"><h2>إعدادات المشروع</h2><select data-language-select class="dialog-language" aria-label="لغة الواجهة"><option value="ar" lang="ar">العربية</option><option value="en" lang="en">English</option><option value="ur" lang="ur">اردو</option></select><button type="button" class="icon-button" data-close="projectDialog" aria-label="إغلاق">×</button></div><div class="dialog-body"><div class="form-grid"><label class="field full">اسم المشروع<input name="name" required maxlength="255"></label><label class="field">بداية المشروع<input name="start" type="date" required></label><label class="field">موعد التسليم المستهدف<input name="deadline" type="date"></label><label class="field">تاريخ المتابعة التجريبي<input name="statusDate" type="date" required></label><label class="field full">وصف المشروع<textarea name="description" rows="3" maxlength="10000"></textarea></label></div><p class="small-note">تاريخ المتابعة يحسب تنبيهات التأخر فقط. موعد التسليم هدف للمقارنة، وليس قيدًا يعيد حساب سماح CPM. تغيير بداية المشروع لا ينقل القيود التاريخية يدويًا.</p><div id="projectFormError" class="form-error" role="alert"></div></div><div class="dialog-foot"><button type="button" class="button subtle" data-close="projectDialog">إلغاء</button><button type="submit" class="button primary">حفظ المشروع</button></div></form></dialog>
 
-<dialog id="linkDialog" class="dialog small-dialog"><form id="linkForm"><div class="dialog-head"><h2 id="linkDialogTitle">علاقة بين مهمتين</h2><select data-language-select class="dialog-language" aria-label="لغة الواجهة"><option value="ar" lang="ar">العربية</option><option value="en" lang="en">English</option><option value="ur" lang="ur">اردو</option></select><button type="button" class="icon-button" data-close="linkDialog" aria-label="إغلاق">×</button></div><div class="dialog-body"><div class="form-grid"><label class="field full">المهمة السابقة<select name="from" required></select></label><label class="field full">المهمة اللاحقة<select name="to" required></select></label><label class="field">نوع العلاقة<select name="type"><option value="FS">FS · نهاية إلى بداية</option><option value="SS">SS · بداية إلى بداية</option><option value="FF">FF · نهاية إلى نهاية</option><option value="SF">SF · بداية إلى نهاية</option></select></label><label class="field">الفاصل بأيام العمل<input name="lag" type="number" min="-2000" max="2000" step="1" value="0" required></label></div><p class="small-note">الفاصل الموجب يؤخّر الشرط؛ والسالب يسمح بالتداخل. جميع أنواع العلاقات شروط حد أدنى وليست مساواة إلزامية.</p><div id="linkFormError" class="form-error" role="alert"></div></div><div class="dialog-foot"><button type="button" id="deleteLinkBtn" class="button danger">حذف العلاقة</button><span class="spacer"></span><button type="button" class="button subtle" data-close="linkDialog">إلغاء</button><button type="submit" class="button primary">حفظ العلاقة</button></div></form></dialog>
+<dialog id="linkDialog" class="dialog small-dialog"><form id="linkForm"><div class="dialog-head"><h2 id="linkDialogTitle">علاقة بين مهمتين</h2><select data-language-select class="dialog-language" aria-label="لغة الواجهة"><option value="ar" lang="ar">العربية</option><option value="en" lang="en">English</option><option value="ur" lang="ur">اردو</option></select><button type="button" class="icon-button" data-close="linkDialog" aria-label="إغلاق">×</button></div><div class="dialog-body"><div class="form-grid"><label class="field full">المهمة السابقة<select name="from" required></select></label><label class="field full">المهمة اللاحقة<select name="to" required></select></label><label class="field">نوع العلاقة<select name="type"><option value="FS">FS · نهاية إلى بداية</option><option value="SS">SS · بداية إلى بداية</option><option value="FF">FF · نهاية إلى نهاية</option><option value="SF">SF · بداية إلى نهاية</option></select></label><label class="field">الفاصل بأيام العمل<input name="lag" type="number" min="-2000" max="2000" step="1" value="0" required></label></div><p id="linkBehavior" class="small-note" aria-live="polite"></p><div id="linkFormError" class="form-error" role="alert"></div></div><div class="dialog-foot"><button type="button" id="deleteLinkBtn" class="button danger">حذف العلاقة</button><span class="spacer"></span><button type="button" class="button subtle" data-close="linkDialog">إلغاء</button><button type="submit" class="button primary">حفظ العلاقة</button></div></form></dialog>
 
-<dialog id="helpDialog" class="dialog large-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK START / حدود النموذج</div><h2>ابدأ التجربة من هنا</h2></div><select data-language-select class="dialog-language" aria-label="لغة الواجهة"><option value="ar" lang="ar">العربية</option><option value="en" lang="en">English</option><option value="ur" lang="ur">اردو</option></select><button class="icon-button" data-close="helpDialog" aria-label="إغلاق">×</button></div><div class="dialog-body help-body"><h3>العربية والإنجليزية في مشروع واحد</h3><p>غيّر اللغة من القائمة أعلى الصفحة أو داخل التفاصيل. التبديل يغيّر النصوص واتجاه الواجهة فقط، ولا يغيّر المواعيد أو العلاقات أو الإنجاز أو سجل التراجع. بيانات المثال لها ترجمتان؛ أما المحتوى الجديد فيبقى كما كتبته ما لم تضف ترجمته. محور الزمن يظل من اليسار إلى اليمين في اللغتين.</p><h3>00 · تفاصيل موحدة وإنجاز محسوب</h3><p>كل مهمة رئيسية أو فرعية تفتح محرر التفاصيل نفسه. نسبة الإنجاز للعرض فقط؛ تُحسب من عدد المهام التنفيذية المكتملة في أدنى مستوى مقسومًا على إجمالي تلك المهام. كل مهمة نهائية لها وزن واحد، ولا تُحسب المهمة الأم مرتين. حدّث حالة المهمة التنفيذية، لا النسبة. قيد التنفيذ لا يمنح نسبة جزئية ثابتة. المهام بلا فروع: 100% عند اكتمالها و0% بخلاف ذلك. عند التقريب لا تظهر 100% إلا إذا اكتملت جميع المهام.</p><p>المهام الفرعية مستقلة زمنيًا في هذا النموذج؛ تغيير تاريخ المهمة الرئيسية لا يجمع أو ينقل تواريخها تلقائيًا. هذا ليس ربطًا بصفحة شركتكم؛ توجد نقطة تكامل للمهندس لفتح صفحة التفاصيل المعتمدة بدل المحرر المحلي. النسب القديمة تُحفظ كمرجع ولا تتحول إلى مهام فرعية مختلقة.</p><h3>01 · حرّك، عدّل، وتراجع</h3><p>اسحب أشرطة المهام أو حوافها. حدد أكثر من مهمة بمربعات الاختيار أو Ctrl + نقر على أشرطة المهام أو أسمائها، أو فعّل زر «تحديد متعدد». اسحب جسم أي شريط محدد لنقل المجموعة كاملة. يمكنك إبقاء Ctrl مضغوطًا أثناء السحب. الفواصل بين المهام محفوظة بأيام العمل؛ وقد تختلف المسافة بالبكسل عند عبور إجازة. أسهم تقديم وتأخير يوم العمل تحرك المجموعة أيضًا. النقر المزدوج يفتح محرر المهمة والعلاقات. Ctrl+Z للتراجع وCtrl+Shift+Z أو Ctrl+Y للإعادة بالعربية والإنجليزية، حتى بعد التركيز على مربع اختيار. داخل حقل الكتابة يبقى التراجع خاصًا بالنص. على Mac استخدم ⌘ بدل Ctrl. كل نقل مجموعة عملية واحدة قابلة للتراجع.</p><h3>02 · اختبر قواعد الجدولة</h3><p>السحب اليدوي والتحديث التلقائي في مخطط واحد. خيار «تحديث المهام المرتبطة تلقائيًا» يطبق العلاقات الأربع وفواصلها وتقويم العمل عند تفعيله. تغيير بداية المهمة ينشئ قيد «لا يبدأ قبل». لإعادة توزيع المشروع من أقرب تاريخ ممكن، اضغط «إعادة الجدولة» لإزالة هذه القيود. عند إيقاف التحديث التلقائي تبقى أيام العمل مطبقة، لكن العلاقات تُفحص دون تحريك المهام التابعة. المجموعة تتحرك كوحدة واحدة للحفاظ على الفواصل؛ إذا حالت علاقة سابقة دون تقديمها، تُقيَّد الحركة ويظهر السبب بدل تفكيك المجموعة.</p><h3>03 · اربط الأنشطة</h3><p>نقطتا S (البداية) وF (النهاية) ظاهرتان دائمًا خارج كل شريط وبجوار المعالم الرئيسية. اضغط على نقطة واسحب إلى نقطة في مهمة أخرى داخل المشروع؛ يظهر خط يتبع الماوس وتبرز النقطة المستهدفة. أفلت لإنشاء العلاقة مباشرة دون نافذة تأكيد، بفاصل صفر يوم عمل. يُحدَّد النوع FS أو SS أو FF أو SF تلقائيًا. قرب حافة منطقة الزمن يتم التمرير تلقائيًا للوصول إلى مهام أخرى. Esc أو الإفلات في فراغ يلغي الربط. النقر على خط العلاقة يفتح إعداداتها لتعديل النوع أو الفاصل أو الحذف. تُرفض العلاقة الذاتية والمكررة والدائرية دون تغيير بيانات المشروع. تراجع وإعادة يشملان العلاقة وتأثيرها على الجدول. يمكن أيضًا استخدام زر «علاقة» أو تفعيل النقطة بلوحة المفاتيح لفتح المحرر.</p><h3>04 · قارن النتائج</h3><p>خط الأساس الرمادي هو لقطة الخطة الأصلية. احفظ لقطة جديدة بزر ◎. يوضح تحليل CPM البداية والنهاية المبكرتين والمتأخرتين والسماح الكلي والحر. الأيام الحمراء حرجة في نموذج الخطة، وقد توجد مسارات حرجة متعددة.</p><h3>05 · سلّم تجربة قابلة للإعادة</h3><p>شغّل سيناريوهات المختبر، ثم صدّر JSON لتسليم الحالة نفسها إلى المهندس. يمكن استيرادها في النسخة ذاتها، أو استعادة بيانات البداية. CSV تقرير للمراجعة وليس صيغة لإعادة الاستيراد.</p><div class="info-box"><b>حدود هذا الإصدار</b><p>تطبيق محلي دون حسابات أو قاعدة بيانات أو مشاركة لحظية. تقويم واحد ودقة يوم عمل صحيح؛ لا توجد ورديات أو تقاويم موارد أو تسوية أحمال. نسب الإنجاز للعرض ولا تثبت تواريخ فعلية، لذلك قد تتحرك المهام المكتملة عند إعادة التخطيط. CPM يخص شبكة العلاقات والقيود، ولا يحاكي انقطاع الأنشطة أو الموارد المحدودة.</p><p>نهاية المهمة المعروضة هي آخر يوم عمل مشمول. الحساب يستخدم حد نهاية غير شامل؛ والمعلم الرئيسي يقع عند بداية يوم العمل المحدد. لذلك قد يظهر معلم بعد نشاط في يوم العمل التالي.</p><p>يُحفظ المشروع في متصفح هذا الجهاز فقط. قد يمنع المتصفح الحفظ عند فتح ملف محلي؛ صدّر JSON للاحتفاظ بنسخة مؤكدة. الملفات لا تُرسل إلى أي خادم. الحذف والاستعادة والاستيراد تتطلب تأكيدًا.</p></div></div><div class="dialog-foot"><button class="button primary" data-close="helpDialog">فهمت، إلى التجربة</button></div></dialog>
+<dialog id="helpDialog" class="dialog large-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK START / حدود النموذج</div><h2>ابدأ التجربة من هنا</h2></div><select data-language-select class="dialog-language" aria-label="لغة الواجهة"><option value="ar" lang="ar">العربية</option><option value="en" lang="en">English</option><option value="ur" lang="ur">اردو</option></select><button class="icon-button" data-close="helpDialog" aria-label="إغلاق">×</button></div><div class="dialog-body help-body"><h3>العربية والإنجليزية في مشروع واحد</h3><p>غيّر اللغة من القائمة أعلى الصفحة أو داخل التفاصيل. التبديل يغيّر النصوص واتجاه الواجهة فقط، ولا يغيّر المواعيد أو العلاقات أو الإنجاز أو سجل التراجع. بيانات المثال لها ترجمتان؛ أما المحتوى الجديد فيبقى كما كتبته ما لم تضف ترجمته. محور الزمن يظل من اليسار إلى اليمين في اللغتين.</p><h3>00 · تفاصيل موحدة وإنجاز محسوب</h3><p>كل مهمة رئيسية أو فرعية تفتح محرر التفاصيل نفسه. نسبة الإنجاز للعرض فقط؛ تُحسب من عدد المهام التنفيذية المكتملة في أدنى مستوى مقسومًا على إجمالي تلك المهام. كل مهمة نهائية لها وزن واحد، ولا تُحسب المهمة الأم مرتين. حدّث حالة المهمة التنفيذية، لا النسبة. قيد التنفيذ لا يمنح نسبة جزئية ثابتة. المهام بلا فروع: 100% عند اكتمالها و0% بخلاف ذلك. عند التقريب لا تظهر 100% إلا إذا اكتملت جميع المهام.</p><p>إذا تغيّرت أول بداية أو آخر نهاية بين المهام الفرعية غير الملغاة، تتسع فترة المهمة الأم أو تتقلّص بحسب التواريخ الجديدة. يراعي المخطط التواريخ الفعلية والأقفال.</p><h3>01 · حرّك، عدّل، وتراجع</h3><p>اسحب أشرطة المهام أو حوافها. حدد أكثر من مهمة بمربعات الاختيار أو Ctrl + نقر على أشرطة المهام أو أسمائها، أو فعّل زر «تحديد متعدد». اسحب جسم أي شريط محدد لنقل المجموعة كاملة. يمكنك إبقاء Ctrl مضغوطًا أثناء السحب. الفواصل بين المهام محفوظة بأيام العمل؛ وقد تختلف المسافة بالبكسل عند عبور إجازة. أسهم تقديم وتأخير يوم العمل تحرك المجموعة أيضًا. النقر المزدوج يفتح محرر المهمة والعلاقات. Ctrl+Z للتراجع وCtrl+Shift+Z أو Ctrl+Y للإعادة بالعربية والإنجليزية، حتى بعد التركيز على مربع اختيار. داخل حقل الكتابة يبقى التراجع خاصًا بالنص. على Mac استخدم ⌘ بدل Ctrl. كل نقل مجموعة عملية واحدة قابلة للتراجع.</p><h3>02 · اختبر قواعد الجدولة</h3><p>السحب اليدوي والتحديث التلقائي في مخطط واحد. خيار «تحديث المهام المرتبطة تلقائيًا» يطبق العلاقات الأربع وفواصلها وتقويم العمل عند تفعيله. تغيير بداية المهمة ينشئ قيد «لا يبدأ قبل». لإعادة توزيع المشروع من أقرب تاريخ ممكن، اضغط «إعادة الجدولة» لإزالة هذه القيود. عند إيقاف التحديث التلقائي تبقى أيام العمل مطبقة، لكن العلاقات تُفحص دون تحريك المهام التابعة. المجموعة تتحرك كوحدة واحدة للحفاظ على الفواصل؛ إذا حالت علاقة سابقة دون تقديمها، تُقيَّد الحركة ويظهر السبب بدل تفكيك المجموعة.</p><h3>03 · اربط الأنشطة</h3><p>نقطتا S (البداية) وF (النهاية) ظاهرتان دائمًا خارج كل شريط وبجوار المعالم الرئيسية. اضغط على نقطة واسحب إلى نقطة في مهمة أخرى داخل المشروع؛ يظهر خط يتبع الماوس وتبرز النقطة المستهدفة. أفلت لإنشاء العلاقة مباشرة دون نافذة تأكيد، بفاصل صفر يوم عمل. يُحدَّد النوع FS أو SS أو FF أو SF تلقائيًا. قرب حافة منطقة الزمن يتم التمرير تلقائيًا للوصول إلى مهام أخرى. Esc أو الإفلات في فراغ يلغي الربط. النقر على خط العلاقة يفتح إعداداتها لتعديل النوع أو الفاصل أو الحذف. تُرفض العلاقة الذاتية والمكررة والدائرية دون تغيير بيانات المشروع. تراجع وإعادة يشملان العلاقة وتأثيرها على الجدول. يمكن أيضًا استخدام زر «علاقة» أو تفعيل النقطة بلوحة المفاتيح لفتح المحرر.</p><h3>04 · قارن النتائج</h3><p>خط الأساس الرمادي هو لقطة الخطة الأصلية. احفظ لقطة جديدة بزر ◎. يوضح تحليل CPM البداية والنهاية المبكرتين والمتأخرتين والسماح الكلي والحر. الأيام الحمراء حرجة في نموذج الخطة، وقد توجد مسارات حرجة متعددة.</p><h3>05 · سلّم تجربة قابلة للإعادة</h3><p>شغّل سيناريوهات المختبر، ثم صدّر JSON لتسليم الحالة نفسها إلى المهندس. يمكن استيرادها في النسخة ذاتها، أو استعادة بيانات البداية. CSV تقرير للمراجعة وليس صيغة لإعادة الاستيراد.</p><div class="info-box"><b>حدود هذا الإصدار</b><p>تطبيق محلي دون حسابات أو قاعدة بيانات أو مشاركة لحظية. تقويم واحد ودقة يوم عمل صحيح؛ لا توجد ورديات أو تقاويم موارد أو تسوية أحمال. نسب الإنجاز للعرض ولا تثبت تواريخ فعلية، لذلك قد تتحرك المهام المكتملة عند إعادة التخطيط. CPM يخص شبكة العلاقات والقيود، ولا يحاكي انقطاع الأنشطة أو الموارد المحدودة.</p><p>نهاية المهمة المعروضة هي آخر يوم عمل مشمول. الحساب يستخدم حد نهاية غير شامل؛ والمعلم الرئيسي يقع عند بداية يوم العمل المحدد. لذلك قد يظهر معلم بعد نشاط في يوم العمل التالي.</p><p>يُحفظ المشروع في متصفح هذا الجهاز فقط. قد يمنع المتصفح الحفظ عند فتح ملف محلي؛ صدّر JSON للاحتفاظ بنسخة مؤكدة. الملفات لا تُرسل إلى أي خادم. الحذف والاستعادة والاستيراد تتطلب تأكيدًا.</p></div></div><div class="dialog-foot"><button class="button primary" data-close="helpDialog">فهمت، إلى التجربة</button></div></dialog>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <div id="dragHint" class="drag-hint" role="status" aria-live="polite" hidden></div>
@@ -757,6 +757,21 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
   "توقف أضيف في سيناريو الاختبار": "Shutdown added by the test scenario"
 };
   for (const [ar,en,ur] of [
+    ['إذا تغيّرت أول بداية أو آخر نهاية بين المهام الفرعية غير الملغاة، تتسع فترة المهمة الأم أو تتقلّص بحسب التواريخ الجديدة. يراعي المخطط التواريخ الفعلية والأقفال.', 'When the earliest start or latest finish of non-cancelled subtasks changes, the parent can expand or shrink to match. The chart respects actual dates and locks.', 'غیر منسوخ ذیلی کاموں کا سب سے پہلا آغاز یا آخری اختتام بدلنے پر مرکزی کام کی مدت بڑھ یا گھٹ سکتی ہے۔ چارٹ اصل تاریخوں اور لاک کا خیال رکھتا ہے۔'],
+    ['مخالفات الجدول ({0})', 'Schedule issues ({0})', 'شیڈول کے مسائل ({0})'],
+    ['التحديث التلقائي مفعّل.', 'Automatic updates are on.', 'خودکار اپ ڈیٹ فعال ہے۔'],
+    ['التحديث التلقائي متوقف.', 'Automatic updates are off.', 'خودکار اپ ڈیٹ بند ہے۔'],
+    ['راجع قيود «لا يبدأ قبل».', 'Review the start constraints.', 'آغاز کی پابندیاں دیکھیں۔'],
+    ['راجع تفاصيل المخالفات.', 'Review the issues.', 'مسائل کی تفصیلات دیکھیں۔'],
+    ['عرض التفاصيل ←', 'View details →', 'تفصیل دیکھیں ←'],
+    ['البداية {0} تسبق قيد «لا يبدأ قبل» المحدد في {1}.', 'The start on {0} precedes the earliest allowed date of {1}.', 'آغاز {0} کو ہے، جبکہ اجازت {1} سے ہے۔'],
+    ['البداية الفعلية {0} تسبق قيد «لا يبدأ قبل» المحدد في {1}.', 'The actual start on {0} precedes the earliest allowed date of {1}.', 'اصل آغاز {0} کو ہوا، جبکہ اجازت {1} سے ہے۔'],
+    ['يحسب التحليل أقرب المواعيد الممكنة وفق العلاقات وقيود البداية وتقويم العمل. وقد تختلف عن تواريخ الأشرطة. السماح الكلي صفر يعني أن المهمة حرجة.', 'Early dates reflect dependencies, start constraints and working days. They may differ from the bars. Zero total float indicates a critical task.', 'ابتدائی تاریخوں کا حساب روابط، آغاز کی پابندیوں اور کام کے دنوں سے ہوتا ہے۔ یہ پٹیوں کی تاریخوں سے مختلف ہو سکتی ہیں۔ صفر کل مہلت کا مطلب ہے کہ کام اہم ہے۔'],
+    ['تتزامن بدايتا المهمتين. تغيير بداية أي منهما يحرّك الأخرى مع مراعاة الفاصل.', 'The starts stay in sync. Moving either start moves the other and preserves the lag.', 'دونوں کاموں کے آغاز منسلک ہیں۔ کسی ایک کا آغاز بدلنے سے دوسرے کا آغاز بھی مقررہ وقفے کے مطابق بدلتا ہے۔'],
+    ['تتزامن نهايتا المهمتين. تغيير نهاية أي منهما يحرّك الأخرى مع مراعاة الفاصل.', 'The finishes stay in sync. Moving either finish moves the other and preserves the lag.', 'دونوں کاموں کے اختتام منسلک ہیں۔ کسی ایک کا اختتام بدلنے سے دوسرے کا اختتام بھی مقررہ وقفے کے مطابق بدلتا ہے۔'],
+    ['علاقة باتجاه واحد. تحدد المهمة السابقة أقرب موعد مسموح للمهمة اللاحقة.', 'One-way link. The predecessor sets the earliest allowed date for the successor.', 'یک طرفہ ربط۔ پچھلا کام اگلے کام کی سب سے پہلی ممکنہ تاریخ طے کرتا ہے۔'],
+    ['الفاصل الموجب يؤخّر الموعد والسالب يقدّمه بأيام العمل.', 'Positive lag moves the limit later and negative lag moves it earlier, in working days.', 'مثبت وقفہ مقررہ وقت کو آگے اور منفی وقفہ پہلے لے جاتا ہے۔ وقفہ کام کے دنوں میں ہے۔'],
+    ['لن تتحرك المهام تلقائيًا حتى تفعّل التحديث.', 'Tasks will not move automatically until you enable automatic updates.', 'خودکار اپ ڈیٹ فعال کرنے تک کام خود بخود منتقل نہیں ہوں گے۔'],
     ['تعذرت جدولة المهمة بسبب تعارض التواريخ: ', 'Conflicting dates for task: ', 'تاریخوں میں تضاد کی وجہ سے کام طے نہیں کیا جا سکا: '],
     ['بداية المهمة مقفلة: ', 'The task start is locked: ', 'کام کی ابتدا مقفل ہے: '],
     ['نهاية المهمة مقفلة: ', 'The task finish is locked: ', 'کام کا اختتام مقفل ہے: '],
@@ -1011,9 +1026,10 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     return link.syncEndpoints === true && (link.type === 'SS' || link.type === 'FF');
   }
   function editedLink(previous, fields) {
-    // Name and lag edits must retain the persisted identity and scheduling policy.
+    // Changing the type explicitly opts in. A lag-only edit keeps the stored policy.
     return {...previous, ...fields, syncEndpoints:
-      (fields.type === 'SS' || fields.type === 'FF') && (!previous || isSync(previous))};
+      (fields.type === 'SS' || fields.type === 'FF') &&
+      (!previous || previous.type !== fields.type || isSync(previous))};
   }
   function weight(link, fromTask, toTask) {
     if (isSync(link) && link.type === 'FF')
@@ -1088,27 +1104,103 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     }
     return { cal, byId, incoming, outgoing, order };
   }
+  // Mirror shared/gantt.ts. Equal starts/finishes (including lags) move as
+  // one CPM group. A constraint on any member also limits all its peers.
+  function cpmBounds(floors, duration, constraints) {
+    const peers = new Map(), members = new Map(), groups = [];
+    for (const {from, to, delta, exact} of constraints) {
+      if (!exact) continue;
+      if (!peers.has(from)) peers.set(from, []);
+      if (!peers.has(to)) peers.set(to, []);
+      peers.get(from).push({id:to, delta});
+      peers.get(to).push({id:from, delta:-delta});
+    }
+    for (const root of floors.keys()) {
+      if (members.has(root)) continue;
+      const group = {es:0, span:0, ls:0, freeFloat:0}, stack = [root];
+      groups.push(group);
+      members.set(root, {group, offset:0});
+      while (stack.length) {
+        const id = stack.pop(), {offset} = members.get(id);
+        group.es = Math.max(group.es, floors.get(id) - offset);
+        group.span = Math.max(group.span, duration.get(id) + offset);
+        for (const peer of peers.get(id) || []) {
+          const next = offset + peer.delta, seen = members.get(peer.id);
+          if (seen) {
+            if (seen.offset !== next) return null;
+          } else {
+            members.set(peer.id, {group, offset:next});
+            stack.push(peer.id);
+          }
+        }
+      }
+    }
+    const edges = [];
+    for (const link of constraints) {
+      const a = members.get(link.from), b = members.get(link.to);
+      const delta = link.delta + a.offset - b.offset;
+      if (a.group === b.group) {
+        if (delta > 0) return null;
+        continue;
+      }
+      edges.push({from:a.group, to:b.group, delta});
+    }
+    // Contracting equalities can reorder paths or form feasible zero cycles.
+    for (let pass = 0; pass < groups.length; pass++) {
+      let changed = false;
+      for (const {from,to,delta} of edges) {
+        if (from.es + delta <= to.es) continue;
+        to.es = from.es + delta;
+        changed = true;
+      }
+      if (!changed) break;
+      if (pass === groups.length - 1) return null;
+    }
+    const finish = groups.reduce((end, g) => Math.max(end, g.es + g.span), 0);
+    for (const group of groups) {
+      group.ls = finish - group.span;
+      group.freeFloat = group.ls - group.es;
+    }
+    for (const {from,to,delta} of edges)
+      from.freeFloat = Math.min(from.freeFloat, to.es - from.es - delta);
+    edges.reverse();
+    for (let pass = 0; pass < groups.length; pass++) {
+      let changed = false;
+      for (const {from,to,delta} of edges) {
+        if (to.ls - delta >= from.ls) continue;
+        from.ls = to.ls - delta;
+        changed = true;
+      }
+      if (!changed) break;
+    }
+    return { members, finish };
+  }
   function analyze(state) {
-    const { cal, byId, incoming, outgoing, order } = validate(state);
-    const metrics = new Map(); let projectEnd = 0;
+    const { cal, byId, outgoing, order } = validate(state);
+    const metrics = new Map(), floors = new Map(), duration = new Map(), constraints = [];
     for (const id of order) {
       const task = byId.get(id);
-      let es = Math.max(0, task.notBefore ? cal.index(task.notBefore) : 0);
-      for (const link of incoming.get(id)) es = Math.max(es, metrics.get(link.from).es + weight(link, byId.get(link.from), task));
-      const ef = es + task.duration;
-      cal.date(ef); // also enforces the finite scheduling horizon
-      metrics.set(id, { id, es, ef, ls: 0, lf: 0, totalFloat: 0, freeFloat: 0 });
-      projectEnd = Math.max(projectEnd, ef);
+      floors.set(id, task.notBefore ? Math.max(0, cal.index(task.notBefore)) : 0);
+      duration.set(id, task.duration);
+      for (const link of outgoing.get(id)) constraints.push({
+        from:id, to:link.to, delta:weight(link, task, byId.get(link.to)), exact:isSync(link)
+      });
     }
-    for (const id of order.slice().reverse()) {
-      const task = byId.get(id), m = metrics.get(id);
-      let ls = projectEnd - task.duration;
-      for (const link of outgoing.get(id)) ls = Math.min(ls, metrics.get(link.to).ls - weight(link, task, byId.get(link.to)));
-      m.ls = ls; m.lf = ls + task.duration; m.totalFloat = ls - m.es;
-      m.freeFloat = Math.min(projectEnd - m.ef, ...outgoing.get(id).map(link => metrics.get(link.to).es - m.es - weight(link, task, byId.get(link.to))));
-      m.critical = m.totalFloat === 0;
-      m.earlyStart = cal.date(m.es); m.earlyFinish = cal.finish(m.es, task.duration);
-      m.lateStart = cal.date(m.ls); m.lateFinish = cal.finish(m.ls, task.duration);
+    // If manual offsets conflict, preserve the satisfied groups and show the
+    // violated dependencies in the normal validation panel below.
+    const { members, finish:projectEnd } = cpmBounds(floors, duration, constraints)
+      ?? cpmBounds(floors, duration, constraints.filter(({from,to,delta,exact}) => {
+        const gap = cal.index(byId.get(to).start) - cal.index(byId.get(from).start) - delta;
+        return exact ? gap === 0 : gap >= 0;
+      }));
+    for (const id of order) {
+      const task = byId.get(id), {group, offset} = members.get(id);
+      const es = group.es + offset, ls = group.ls + offset, ef = es + task.duration;
+      cal.date(ef); // also enforces the finite scheduling horizon
+      metrics.set(id, {id, es, ef, ls, lf:ls + task.duration,
+        totalFloat:ls - es, freeFloat:group.freeFloat, critical:ls === es,
+        earlyStart:cal.date(es), earlyFinish:cal.finish(es, task.duration),
+        lateStart:cal.date(ls), lateFinish:cal.finish(ls, task.duration)});
     }
     const criticalLinks = new Set(state.links.filter(link => {
       const a = metrics.get(link.from), b = metrics.get(link.to);
@@ -1117,7 +1209,12 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     const issues = [];
     for (const t of state.tasks) {
       if (!cal.isWorkday(t.start)) issues.push({ kind: 'calendar', task: t.id, message: I.field(t,'name') + I.t(": البداية تقع في يوم غير عامل.") });
-      if (t.notBefore && cal.index(t.start) < cal.index(t.notBefore)) issues.push({ kind: 'constraint', task: t.id, message: I.field(t,'name') + I.t(": البداية تسبق قيد «لا يبدأ قبل».") });
+      if (t.notBefore && cal.index(t.start) < cal.index(t.notBefore)) {
+        const reason = t.actualStart === t.start
+          ? 'البداية الفعلية {0} تسبق قيد «لا يبدأ قبل» المحدد في {1}.'
+          : 'البداية {0} تسبق قيد «لا يبدأ قبل» المحدد في {1}.';
+        issues.push({ kind:'constraint', task:t.id, message:I.field(t,'name') + ' — ' + I.t(reason,[t.start,t.notBefore]) });
+      }
     }
     for (const link of state.links) {
       const a = byId.get(link.from), b = byId.get(link.to);
@@ -1174,6 +1271,24 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     const {cal, byId, incoming, outgoing} = validate(next);
     const start = t => cal.index(t.start);
     const finish = t => start(t) + Math.max(0, t.duration - 1);
+    // Revisit a summary only after its active children have settled. The
+    // previous span distinguishes a moving boundary from unrelated slack.
+    const dirtyParents = new Set(), childSpans = new Map(), positioned = new Set(edited);
+    const include = (span, t) => ({
+      first: Math.min(span?.first ?? Infinity, start(t)),
+      last: Math.max(span?.last ?? -Infinity, finish(t))
+    });
+    for (const old of previous.tasks) {
+      if (!old.parentId || old.pmStatusCode === 'cancelled') continue;
+      const current = byId.get(old.id);
+      childSpans.set(old.parentId, include(childSpans.get(old.parentId), old));
+      if (current?.parentId !== old.parentId || current.pmStatusCode === 'cancelled')
+        dirtyParents.add(old.parentId);
+    }
+    for (const task of next.tasks) {
+      if (task.parentId && task.pmStatusCode !== 'cancelled' &&
+          before.get(task.id)?.pmStatusCode === 'cancelled') dirtyParents.add(task.parentId);
+    }
     const conflict = t => fail(I.t("تعذرت جدولة المهمة بسبب تعارض التواريخ: ") + I.field(t,'name'));
     const checkLocks = t => {
       const old = before.get(t.id);
@@ -1195,8 +1310,11 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
       if (at === start(task) && duration === task.duration) return false;
       if (at < 0 || duration < 0 || duration > 2000) conflict(task);
       if (anchors.has(task.id) && peers.has(task.id)) conflict(task);
-      if (reason !== 'rollup') checkAutomatic(task);
-      if (reason === 'sync' || reason === 'rollup') {
+      if (reason !== 'rollup') {
+        checkAutomatic(task);
+        positioned.add(task.id);
+      }
+      if (reason === 'sync' || (reason === 'rollup' && at !== start(task))) {
         // A drag records its own date as notBefore. Move that marker with the
         // bar but never bypass a separate lower bound set by the planner.
         if (task.notBefore === task.start) task.notBefore = cal.date(at);
@@ -1279,27 +1397,45 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
         else applyMinimum(link);
       }
     }
+    const rollup = id => {
+      const parent = byId.get(id);
+      if (!parent || parent.pmStatusCode === 'cancelled') return;
+      const active = (children.get(id) || []).filter(t => t.pmStatusCode !== 'cancelled');
+      if (!active.length) return;
+      const span = active.reduce(include, null), prior = childSpans.get(id);
+      childSpans.set(id, span);
+      let first = start(parent), last = finish(parent);
+      // A lock fixes its boundary even if the children shrink inside it.
+      // A subtree moved as a unit keeps its explicit duration and offsets.
+      const shrink = prior && !positioned.has(id) && !anchors.has(id);
+      if (span.first !== prior?.first && (span.first < first ||
+          (shrink && !parent.startLocked && !parent.actualStart))) first = span.first;
+      if (span.last !== prior?.last && (span.last > last ||
+          (shrink && !parent.endLocked && !parent.actualEnd))) last = span.last;
+      if (first !== start(parent) || last !== finish(parent))
+        place(parent, first, last - first + 1, 'rollup');
+    };
     const visits = new Map();
-    while (pending.size) {
+    while (pending.size || dirtyParents.size) {
+      if (!pending.size) {
+        for (const id of dirtyParents) rollup(id);
+        dirtyParents.clear();
+        continue;
+      }
       const id = pending.values().next().value;
       pending.delete(id);
       const task = byId.get(id);
       visits.set(id, (visits.get(id) || 0) + 1);
       if (visits.get(id) > Math.min(64, next.tasks.length + 1)) conflict(task);
       if (smart) {
-        if (task.notBefore && start(task) < cal.index(task.notBefore)) place(task, cal.index(task.notBefore));
+        if (task.notBefore && start(task) < cal.index(task.notBefore) &&
+            !(task.actualStart && task.start === before.get(id)?.start)) place(task, cal.index(task.notBefore));
         for (const link of incoming.get(id)) applyMinimum(link);
         for (const link of outgoing.get(id)) applyMinimum(link);
         for (const pair of peers.get(id) || []) align(task, pair);
       }
       checkLocks(task);
-      // Expand the ancestor chain only where a changed child no longer fits.
-      const parent = byId.get(task.parentId);
-      if (parent && task.pmStatusCode !== 'cancelled' &&
-          (start(task) < start(parent) || finish(task) > finish(parent))) {
-        const first = Math.min(start(task), start(parent));
-        place(parent, first, Math.max(finish(task), finish(parent)) - first + 1, 'rollup');
-      }
+      if (task.parentId && task.pmStatusCode !== 'cancelled') dirtyParents.add(task.parentId);
     }
     // Also check the source of a resize. Its children may not have moved.
     for (const id of visits.keys()) {
@@ -2407,10 +2543,16 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
   }
   function renderIssuesPreview() {
     const warnings=analysis.issues.length,overdue=analysis.overdue.length;
-    $('issuesPreview').innerHTML=warnings?I.markup("<div class=\"issues-banner\"><b>{0} مخالفة في الجدول الحالي.</b> التحديث التلقائي متوقف؛ راجع العلاقات أو فعّل تحديث المهام المرتبطة.<button data-open-analysis>عرض التفاصيل ←</button></div>", [warnings]):overdue?I.markup("<div class=\"issues-banner\">{0} مهام غير مكتملة تنتهي قبل تاريخ المتابعة التجريبي {1}. هذا تنبيه متابعة، وليس مخالفة في شبكة الجدولة.<button data-open-analysis>مراجعة التحليل ←</button></div>", [overdue, esc(fmt(state.project.statusDate))]):'';
+    if(warnings) {
+      const mode=state.project.mode==='smart'?I.t('التحديث التلقائي مفعّل.'):I.t('التحديث التلقائي متوقف.');
+      const guidance=analysis.issues.every(i=>i.kind==='constraint')?I.t('راجع قيود «لا يبدأ قبل».'):I.t('راجع تفاصيل المخالفات.');
+      $('issuesPreview').innerHTML=`<div class="issues-banner"><b>${esc(I.t('مخالفات الجدول ({0})',[warnings]))}</b> ${esc(mode)} ${esc(guidance)}<button data-open-analysis>${esc(I.t('عرض التفاصيل ←'))}</button></div>`;
+      return;
+    }
+    $('issuesPreview').innerHTML=overdue?I.markup("<div class=\"issues-banner\">{0} مهام غير مكتملة تنتهي قبل تاريخ المتابعة التجريبي {1}. هذا تنبيه متابعة، وليس مخالفة في شبكة الجدولة.<button data-open-analysis>مراجعة التحليل ←</button></div>", [overdue, esc(fmt(state.project.statusDate))]):'';
   }
   function renderAnalysis() {
-    $('analysisNote').textContent=I.t("الحساب يستخدم شبكة العلاقات والقيود «لا يبدأ قبل»، ويحدد جميع الأنشطة ذات السماح الكلي صفرًا. ")+(state.project.mode==='free'?I.t("التحديث التلقائي متوقف: التواريخ المبكرة أدناه تمثل الخطة المحسوبة، وقد تختلف عن مواضع الأشرطة اليدوية."):I.t("التواريخ المبكرة تطابق الجدولة الحالية مع التحديث التلقائي."))+I.t(" نسب الإنجاز لا تدخل في حساب الخطة.");
+    $('analysisNote').textContent=I.t('يحسب التحليل أقرب المواعيد الممكنة وفق العلاقات وقيود البداية وتقويم العمل. وقد تختلف عن تواريخ الأشرطة. السماح الكلي صفر يعني أن المهمة حرجة.')+I.t(" نسب الإنجاز لا تدخل في حساب الخطة.");
     $('analysisSummary').innerHTML=[I.t("أقرب نهاية: {0}", [fmt(analysis.earlyFinish)]),I.t("حد نهاية CPM: {0} يوم عمل", [analysis.projectEnd]),I.t("العلاقات: {0}", [state.links.length]),I.t("مخالفات: {0}", [analysis.issues.length]),I.t("المتأخرة عن المتابعة: {0}", [analysis.overdue.length])].map(s=>`<span>${esc(s)}</span>`).join('');
     $('reportBody').innerHTML=state.tasks.map(t=>{
       const m=analysis.metrics.get(t.id),b=state.baseline?.tasks.find(b=>b.id===t.id),delta=b?E.epoch(analysis.cal.finish(t.start,t.duration))-E.epoch(b.finish):null;
@@ -2601,11 +2743,24 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
     const id=editingTask;
     if(commit(I.t("تم حذف المهمة وإعادة حساب الإنجاز."),next=>{next.tasks=next.tasks.filter(t=>t.id!==id);next.links=next.links.filter(l=>l.from!==id&&l.to!==id);})){taskSnapshot=null;closeDialog('taskDialog');}
   }
+  function describeLink() {
+    const previous=state.links.find(l=>l.id===editingLink);
+    const type=$('linkForm').elements.type.value;
+    const sync=E.editedLink(previous,{type}).syncEndpoints;
+    const hint=!sync ? I.t('علاقة باتجاه واحد. تحدد المهمة السابقة أقرب موعد مسموح للمهمة اللاحقة.')
+      :type==='SS' ? I.t('تتزامن بدايتا المهمتين. تغيير بداية أي منهما يحرّك الأخرى مع مراعاة الفاصل.')
+      :I.t('تتزامن نهايتا المهمتين. تغيير نهاية أي منهما يحرّك الأخرى مع مراعاة الفاصل.');
+    $('linkBehavior').textContent=state.project.mode==='smart'
+      ? hint+' '+I.t('الفاصل الموجب يؤخّر الموعد والسالب يقدّمه بأيام العمل.')
+      : I.t('التحديث التلقائي متوقف.')+' '+I.t('لن تتحرك المهام تلقائيًا حتى تفعّل التحديث.');
+  }
+  $('linkForm').elements.type.addEventListener('change',describeLink);
   function openLink(id=null,preset={}) {
     if(state.tasks.length<2) {notify(I.t("أضف مهمتين على الأقل لإنشاء علاقة."),true);return;}
     editingLink=id;
     const link=state.links.find(l=>l.id===id)||{from:state.tasks[0].id,to:state.tasks[1].id,type:'FS',lag:0,...preset};
     const f=$('linkForm'); f.elements.from.innerHTML=options(state.tasks,link.from);f.elements.to.innerHTML=options(state.tasks,link.to);f.elements.type.value=link.type;f.elements.lag.value=link.lag;
+    describeLink();
     $('deleteLinkBtn').hidden=!id; $('linkFormError').textContent='';$('linkDialogTitle').textContent=id?I.t("تعديل علاقة"):I.t("إنشاء علاقة");openDialog('linkDialog');
   }
   function saveLink(event) {
@@ -3024,7 +3179,7 @@ input[type=date]::-webkit-calendar-picker-indicator:hover{background-color:#d4ec
       const t=state.tasks.find(t=>t.id===editingTask),parent=state.tasks.some(t=>t.parentId===editingTask&&editingTask);
       if(!parent)paintCompletion({executionStatus:$('taskForm').elements.executionStatus.value},false);
     } else if(modalId==='projectDialog') {openProject();restoreForm($('projectForm'),draft,oldLanguage);}
-    else if(modalId==='linkDialog') {openLink(editingLink);restoreForm($('linkForm'),draft,oldLanguage);}
+    else if(modalId==='linkDialog') {openLink(editingLink);restoreForm($('linkForm'),draft,oldLanguage);describeLink();}
     else if(modalId==='calendarDialog') {
       openCalendar();$('calendarForm').elements.hoursPerDay.value=calendarDraft.hours;
       $('workingDayOptions').querySelectorAll('input').forEach(n=>n.checked=calendarDraft.weekdays.includes(n.value));

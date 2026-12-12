@@ -233,6 +233,105 @@ export type GanttMetric = {
   duration: number;
 };
 
+type CpmConstraint = {
+  from: number;
+  to: number;
+  delta: number;
+  exact: boolean;
+};
+
+type CpmGroup = {
+  es: number;
+  span: number;
+  ls: number;
+  freeFloat: number;
+};
+
+// Mirror the standalone Studio engine. An SS/FF equality fixes each member's
+// start relative to its group, including nonzero lags and different durations.
+function cpmBounds(
+  floors: Map<number, number>,
+  duration: Map<number, number>,
+  constraints: CpmConstraint[]
+) {
+  const peers = new Map<number, { id: number; delta: number }[]>();
+  for (const { from, to, delta, exact } of constraints) {
+    if (!exact) continue;
+    if (!peers.has(from)) peers.set(from, []);
+    if (!peers.has(to)) peers.set(to, []);
+    peers.get(from)!.push({ id: to, delta });
+    peers.get(to)!.push({ id: from, delta: -delta });
+  }
+  const members = new Map<number, { group: CpmGroup; offset: number }>();
+  const groups: CpmGroup[] = [];
+  for (const root of floors.keys()) {
+    if (members.has(root)) continue;
+    const group = { es: 0, span: 0, ls: 0, freeFloat: 0 };
+    groups.push(group);
+    members.set(root, { group, offset: 0 });
+    const stack = [root];
+    while (stack.length) {
+      const id = stack.pop()!;
+      const { offset } = members.get(id)!;
+      group.es = Math.max(group.es, floors.get(id)! - offset);
+      group.span = Math.max(group.span, duration.get(id)! + offset);
+      for (const peer of peers.get(id) ?? []) {
+        const next = offset + peer.delta;
+        const seen = members.get(peer.id);
+        if (seen) {
+          if (seen.offset !== next) return null;
+        } else {
+          members.set(peer.id, { group, offset: next });
+          stack.push(peer.id);
+        }
+      }
+    }
+  }
+
+  const edges = [];
+  for (const link of constraints) {
+    const a = members.get(link.from)!;
+    const b = members.get(link.to)!;
+    const delta = link.delta + a.offset - b.offset;
+    if (a.group === b.group) {
+      if (delta > 0) return null;
+      continue;
+    }
+    edges.push({ from: a.group, to: b.group, delta });
+  }
+
+  // The original edges are topologically ordered. Contracting synchronized
+  // tasks can introduce new paths in either order, even feasible zero cycles.
+  for (let pass = 0; pass < groups.length; pass++) {
+    let changed = false;
+    for (const { from, to, delta } of edges) {
+      if (from.es + delta <= to.es) continue;
+      to.es = from.es + delta;
+      changed = true;
+    }
+    if (!changed) break;
+    if (pass === groups.length - 1) return null;
+  }
+  const finish = groups.reduce((end, g) => Math.max(end, g.es + g.span), 0);
+  for (const group of groups) {
+    group.ls = finish - group.span;
+    group.freeFloat = group.ls - group.es;
+  }
+  for (const { from, to, delta } of edges)
+    from.freeFloat = Math.min(from.freeFloat, to.es - from.es - delta);
+  edges.reverse();
+  for (let pass = 0; pass < groups.length; pass++) {
+    let changed = false;
+    for (const { from, to, delta } of edges) {
+      if (to.ls - delta >= from.ls) continue;
+      from.ls = to.ls - delta;
+      changed = true;
+    }
+    if (!changed) break;
+  }
+  return { members, finish };
+}
+
 export function analyzeGantt(
   tasks: GanttTask[],
   links: GanttLink[],
@@ -284,60 +383,50 @@ export function analyzeGantt(
       calendar.duration(task.startDate, task.endDate, task.isMilestone),
     ])
   );
-  const early = new Map<number, number>();
+  const floors = new Map<number, number>();
+  const constraints: CpmConstraint[] = [];
   for (const id of order) {
     const task = byId.get(id)!;
-    let value = Math.max(
-      0,
-      task.notBefore ? calendar.index(task.notBefore) : 0
+    floors.set(
+      id,
+      task.notBefore ? Math.max(0, calendar.index(task.notBefore)) : 0
     );
-    for (const link of incoming.get(id)!)
-      value = Math.max(
-        value,
-        early.get(link.fromTaskId)! +
-          relationWeight(
-            link,
-            duration.get(link.fromTaskId)!,
-            duration.get(id)!
-          )
-      );
-    early.set(id, value);
-  }
-  const projectFinish = tasks.reduce(
-    (finish, task) =>
-      Math.max(finish, early.get(task.id)! + duration.get(task.id)!),
-    0
-  );
-  const late = new Map<number, number>();
-  for (const id of [...order].reverse()) {
-    let value = projectFinish - duration.get(id)!;
     for (const link of outgoing.get(id)!)
-      value = Math.min(
-        value,
-        late.get(link.toTaskId)! -
-          relationWeight(link, duration.get(id)!, duration.get(link.toTaskId)!)
-      );
-    late.set(id, value);
+      constraints.push({
+        from: id,
+        to: link.toTaskId,
+        delta: relationWeight(
+          link,
+          duration.get(id)!,
+          duration.get(link.toTaskId)!
+        ),
+        exact:
+          !!link.syncEndpoints && (link.type === "SS" || link.type === "FF"),
+      });
   }
+  // An impossible set of offsets in a manual schedule must not break other
+  // groups. The subset satisfied by the displayed dates is always feasible.
+  const { members, finish: projectFinish } =
+    cpmBounds(floors, duration, constraints) ??
+    cpmBounds(
+      floors,
+      duration,
+      constraints.filter(({ from, to, delta, exact }) => {
+        const gap =
+          calendar.index(byId.get(to)!.startDate) -
+          calendar.index(byId.get(from)!.startDate) -
+          delta;
+        return exact ? gap === 0 : gap >= 0;
+      })
+    )!;
   const metrics: Record<number, GanttMetric> = {};
   const criticalTaskIds: number[] = [];
   for (const task of tasks) {
-    const es = early.get(task.id)!;
+    const { group, offset } = members.get(task.id)!;
+    const es = group.es + offset;
     const d = duration.get(task.id)!;
-    const ls = late.get(task.id)!;
-    const successors = outgoing.get(task.id)!;
-    const freeFloat = successors.length
-      ? successors.reduce(
-          (available, link) =>
-            Math.min(
-              available,
-              early.get(link.toTaskId)! -
-                es -
-                relationWeight(link, d, duration.get(link.toTaskId)!)
-            ),
-          Number.POSITIVE_INFINITY
-        )
-      : projectFinish - es - d;
+    const ls = group.ls + offset;
+    const freeFloat = group.freeFloat;
     const totalFloat = ls - es;
     const critical = totalFloat === 0;
     if (critical) criticalTaskIds.push(task.id);
@@ -358,9 +447,12 @@ export function analyzeGantt(
     .filter(link => {
       if (!critical.has(link.fromTaskId) || !critical.has(link.toTaskId))
         return false;
+      const a = members.get(link.fromTaskId)!;
+      const b = members.get(link.toTaskId)!;
       return (
-        early.get(link.toTaskId) ===
-        early.get(link.fromTaskId)! +
+        b.group.es + b.offset ===
+        a.group.es +
+          a.offset +
           relationWeight(
             link,
             duration.get(link.fromTaskId)!,

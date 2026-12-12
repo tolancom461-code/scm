@@ -47,6 +47,50 @@ type TaskLocks = Pick<
   "startLocked" | "endLocked"
 >;
 
+/** Recalculate only the endpoints whose active child span changed. A manually
+ * positioned summary keeps its own padding when moved with its descendants. */
+export function summaryDates(
+  parent: TaskDates,
+  previous: TaskDates | undefined,
+  children: TaskDates[],
+  previousChildren: TaskDates[],
+  settings?: Partial<TaskLocks> & {
+    actualStartDate?: string | null;
+    actualEndDate?: string | null;
+  } | null
+): TaskDates {
+  const span = (rows: TaskDates[]) => {
+    if (!rows.length) return;
+    let { startDate, endDate } = rows[0];
+    for (const child of rows) {
+      if (child.startDate < startDate) startDate = child.startDate;
+      if (child.endDate > endDate) endDate = child.endDate;
+    }
+    return { startDate, endDate };
+  };
+  const next = span(children);
+  let { startDate, endDate } = parent;
+  if (!next) return { startDate, endDate };
+  const prior = span(previousChildren);
+  const shrink =
+    prior && previous?.startDate === startDate && previous.endDate === endDate;
+  if (
+    (next.startDate !== prior?.startDate ||
+      (previous && previous.startDate < startDate)) &&
+    (next.startDate < startDate ||
+      (shrink && !settings?.startLocked && !settings?.actualStartDate))
+  )
+    startDate = next.startDate;
+  if (
+    (next.endDate !== prior?.endDate ||
+      (previous && previous.endDate > endDate)) &&
+    (next.endDate > endDate ||
+      (shrink && !settings?.endLocked && !settings?.actualEndDate))
+  )
+    endDate = next.endDate;
+  return { startDate, endDate };
+}
+
 export function lockedTaskDateChanged(
   current: TaskDates,
   next: TaskDates,
@@ -237,7 +281,8 @@ export async function rollUpAncestors(
   taskId: number,
   a: AccessContext,
   includeTask = false,
-  before?: Map<number, TaskDates>
+  before?: Map<number, TaskDates>,
+  anchorId?: number
 ) {
   const [source] = await tx
     .select({
@@ -266,7 +311,7 @@ export async function rollUpAncestors(
   const byId = new Map(all.map(row => [row.task.id, row]));
   const childrenByParent = new Map<number, (typeof all)[number]["task"][]>();
   for (const { task, status } of all) {
-    if (task.parentId === null || (before && status === "cancelled")) continue;
+    if (task.parentId === null || status === "cancelled") continue;
     const siblings = childrenByParent.get(task.parentId) ?? [];
     siblings.push(task);
     childrenByParent.set(task.parentId, siblings);
@@ -274,32 +319,29 @@ export async function rollUpAncestors(
   const changed: number[] = [];
   const visited = new Set<number>();
   let parentId = includeTask ? taskId : source.parentId;
-  let childId = taskId;
   while (parentId !== null) {
     const parentRow = byId.get(parentId);
     if (!parentRow || visited.has(parentId)) blocked("تسلسل المهام غير صالح");
     visited.add(parentId);
-    if (before && parentRow.status === "cancelled") break;
-    // Do not pull unrelated historical gaps into a propagated edit.
+    if (parentRow.status === "cancelled") break;
     const scoped = before && !(includeTask && parentId === taskId);
-    const children = (childrenByParent.get(parentId) ?? []).filter(
-      child => !scoped || child.id === childId
-    );
-    const nextStart = children.reduce(
-      (value, child) =>
-        child.startDate < value &&
-        (!scoped || before.get(child.id)?.startDate !== child.startDate)
-          ? child.startDate
-          : value,
-      parentRow.task.startDate
-    );
-    const nextEnd = children.reduce(
-      (value, child) =>
-        child.endDate > value &&
-        (!scoped || before.get(child.id)?.endDate !== child.endDate)
-          ? child.endDate
-          : value,
-      parentRow.task.endDate
+    const children = childrenByParent.get(parentId) ?? [];
+    const previousChildren = scoped
+      ? children.map(child => before.get(child.id) ?? child)
+      : [];
+    const original = before?.get(taskId);
+    if (
+      original &&
+      parentId === source.parentId &&
+      byId.get(taskId)?.status === "cancelled"
+    )
+      previousChildren.push(original);
+    const { startDate: nextStart, endDate: nextEnd } = summaryDates(
+      parentRow.task,
+      parentId === anchorId ? undefined : before?.get(parentId) ?? parentRow.task,
+      children,
+      previousChildren,
+      parentRow.settings
     );
     if (
       nextStart !== parentRow.task.startDate &&
@@ -331,7 +373,6 @@ export async function rollUpAncestors(
       parentRow.task.endDate = nextEnd;
       changed.push(parentId);
     } else if (scoped) break;
-    childId = parentId;
     parentId = parentRow.task.parentId;
   }
   return changed;
@@ -802,7 +843,14 @@ async function applyDependencyConstraint(
         })
         .where(eq(s.ganttTaskSettings.taskId, row.task.id));
   }
-  const ancestors = await rollUpAncestors(tx, toTaskId, a, false, before);
+  const ancestors = await rollUpAncestors(
+    tx,
+    toTaskId,
+    a,
+    false,
+    before,
+    sync ? fromTaskId : undefined
+  );
   return {
     dateTaskIds: [...movingIds, ...ancestors],
     projectIds: [to.task.projectId],

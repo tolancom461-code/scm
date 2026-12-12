@@ -126,8 +126,13 @@ vi.mock("../../core/database", () => ({
               | typeof s.ganttTaskLinks.$inferInsert
           ) => {
             if ("fromTaskId" in values) {
-              const id = fixture.nextLinkId++;
-              fixture.links.set(id, { ...values, id, version: 0 });
+              const id = values.id ?? fixture.nextLinkId++;
+              if (fixture.links.has(id)) throw new Error("Duplicate link ID");
+              fixture.links.set(id, {
+                ...values,
+                id,
+                version: values.version ?? 0,
+              });
               return [{ insertId: id }];
             }
             return {
@@ -424,7 +429,11 @@ function linkTasks() {
       version: 0,
     });
 }
-function saveLinks(links: unknown[], shiftedTask?: number) {
+function saveLinks(
+  links: unknown[],
+  shiftedTask?: number,
+  durations: Record<number, number> = {}
+) {
   return saveStudioState(
     ganttStudioStateInput.parse({
       key: randomUUID(),
@@ -453,7 +462,7 @@ function saveLinks(links: unknown[], shiftedTask?: number) {
           id: `T${id}`,
           parentId: task.parentId ? `T${task.parentId}` : null,
           name: task.name,
-          duration: 1,
+          duration: durations[id] ?? 1,
           phase: "Implementation",
           owner: "Employee",
           progress: 0,
@@ -566,6 +575,139 @@ it("keeps legacy links during lag edits and opts in after an explicit same-batch
   expect(restored.state.links[0].syncEndpoints).toBe(false);
 });
 
+it("keeps a studio link ID while converting SF to SS, then FF and back to FS", async () => {
+  linkTasks();
+  const first = await saveLinks([
+    { id: "L_new", from: "T1", to: "T2", type: "SF", lag: 0 },
+  ]);
+  const link = first.state.links[0];
+  for (const [type, syncEndpoints, version] of [
+    ["SS", true, 1],
+    ["FF", true, 2],
+    ["FS", false, 3],
+  ] as const) {
+    const saved = await saveLinks([
+      { ...link, type, syncEndpoints: !syncEndpoints },
+    ]);
+    expect(saved.state.links).toEqual([{ ...link, type, syncEndpoints }]);
+    expect(fixture.links.get(100)).toMatchObject({
+      type,
+      syncEndpoints,
+      version,
+    });
+    expect(fixture.links.size).toBe(1);
+  }
+});
+
+it("keeps both IDs and opts in the changed types when swapping legacy SS and FF", async () => {
+  linkTasks();
+  const common = {
+    projectId: 1,
+    fromTaskId: 1,
+    toTaskId: 2,
+    lagDays: 0,
+    syncEndpoints: false,
+    version: 3,
+    createdBy: 5,
+  };
+  fixture.links.set(7, { ...common, id: 7, type: "SS" });
+  fixture.links.set(8, { ...common, id: 8, type: "FF" });
+  const swapped = await saveLinks([
+    { id: "L7", from: "T1", to: "T2", type: "FF", lag: 0 },
+    { id: "L8", from: "T1", to: "T2", type: "SS", lag: 0 },
+  ]);
+  expect(swapped.state.links.map(link => link.pmLinkId)).toEqual([7, 8]);
+  expect(fixture.links.size).toBe(2);
+  for (const [id, type] of [
+    [7, "FF"],
+    [8, "SS"],
+  ] as const) {
+    expect(fixture.links.get(id)).toEqual({
+      ...common,
+      id,
+      type,
+      syncEndpoints: true,
+      version: 4,
+    });
+  }
+});
+
+it("does not reuse the converted ID for a second link taking its old type", async () => {
+  linkTasks();
+  const first = await saveLinks([
+    { id: "L_new", from: "T1", to: "T2", type: "FS", lag: 0 },
+  ]);
+  const converted = await saveLinks([
+    { id: "L_other", from: "T1", to: "T2", type: "FS", lag: -1 },
+    { ...first.state.links[0], type: "SS" },
+  ]);
+  expect(converted.state.links).toMatchObject([
+    { pmLinkId: 101, type: "FS", syncEndpoints: false },
+    { pmLinkId: 100, type: "SS", syncEndpoints: true },
+  ]);
+  expect(fixture.links.size).toBe(2);
+});
+
+it("does not bypass started-task guards on a type-only conversion", async () => {
+  linkTasks();
+  const first = await saveLinks([
+    { id: "L_new", from: "T1", to: "T2", type: "SF", lag: 0 },
+  ]);
+  fixture.settings.set(2, { taskId: 2, actualStartDate: start });
+  await expect(
+    saveLinks([{ ...first.state.links[0], type: "SS" }], 2)
+  ).rejects.toThrow("بدأت فعليًا");
+  expect(fixture.links.get(100)?.type).toBe("SF");
+});
+
+it("keeps a source parent's finish when aligning its child to the parent's start", async () => {
+  linkTasks();
+  Object.assign(fixture.tasks.get(1)!, { endDate: "2026-11-19" });
+  Object.assign(fixture.tasks.get(2)!, {
+    parentId: 1,
+    level: 2,
+    startDate: "2026-11-19",
+    endDate: "2026-11-19",
+  });
+  const result = await saveLinks(
+    [{ id: "L_new", from: "T1", to: "T2", type: "SS", lag: 1, syncEndpoints: true }],
+    2,
+    { 1: 4 }
+  );
+  expect(result.state.tasks.map(task => task.duration)).toEqual([4, 1]);
+  expect(fixture.tasks.get(1)?.endDate).toBe("2026-11-19");
+  expect(fixture.tasks.get(2)?.startDate).toBe("2026-11-17");
+});
+
+it("recomputes the latest active child through two ancestors on save", async () => {
+  linkTasks();
+  const generous = "2026-11-19";
+  Object.assign(fixture.tasks.get(1)!, { endDate: generous });
+  Object.assign(fixture.tasks.get(2)!, {
+    parentId: 1,
+    level: 2,
+    endDate: generous,
+  });
+  for (const id of [3, 4, 5])
+    fixture.tasks.set(id, {
+      ...fixture.tasks.get(2),
+      id,
+      level: 3,
+      parentId: 2,
+      statusId: id === 5 ? 4 : 1,
+      endDate: id === 4 ? "2026-11-18" : generous,
+    });
+  const submitted = { 1: 4, 2: 4, 3: 1, 4: 3, 5: 4 };
+  const result = await saveLinks([], undefined, submitted);
+  expect(result.state.tasks.map(task => task.duration)).toEqual([3, 3, 1, 3, 4]);
+  expect(fixture.tasks.get(1)?.endDate).toBe("2026-11-18");
+  expect(fixture.tasks.get(2)?.endDate).toBe("2026-11-18");
+  fixture.settings.set(1, { ...fixture.settings.get(1)!, endLocked: true });
+  await saveLinks([], undefined, { ...submitted, 1: 3, 2: 3, 4: 2 });
+  expect(fixture.tasks.get(1)?.endDate).toBe("2026-11-18");
+  expect(fixture.tasks.get(2)?.endDate).toBe("2026-11-17");
+});
+
 it("does not expand or block an unrelated locked parent on a link-only save", async () => {
   linkTasks();
   fixture.tasks.set(3, { ...fixture.tasks.get(1), id: 3, name: "Locked" });
@@ -672,10 +814,12 @@ it("applies the same policy to standalone saves and excludes cross-project links
   expect(fixture.links.get(101)).toMatchObject({
     type: "FF",
     lagDays: -2,
-    syncEndpoints: false,
+    syncEndpoints: true,
   });
   fixture.links.clear();
   fixture.tasks.get(1)!.projectId = 2;
   await save("FF");
+  expect(fixture.links.get(102)?.syncEndpoints).toBe(false);
+  await save("SS", { id: 102 });
   expect(fixture.links.get(102)?.syncEndpoints).toBe(false);
 });
